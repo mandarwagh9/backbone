@@ -1,0 +1,57 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "simulated",
+    "note": "Sizes follow the published specification. Never run on this hardware."
+  },
+  "os": {
+    "family": "windows",
+    "version": null,
+    "arch": "x86_64"
+  },
+  "cpu": {
+    "name": "AMD Ryzen AI Max+ 395",
+    "physical_cores": 16,
+    "logical_cores": 32,
+    "performance_cores": null,
+    "features": [
+      "avx2",
+      "fma",
+      "f16c"
+    ]
+  },
+  "ram": {
+    "total_bytes": 33715493273
+  },
+  "devices": [
+    {
+      "id": "gpu0",
+      "name": "AMD Radeon 8060S Graphics",
+      "vendor": "amd",
+      "kind": "integrated",
+      "pci": {
+        "vendor": 4098,
+        "device": 5510
+      },
+      "driver": null,
+      "memory": {
+        "shared_with_ram": true,
+        "usable_bytes": 120259084288,
+        "set_aside_bytes": 103079215104,
+        "basis": "vulkan.heap",
+        "observations": [
+          {
+            "source": "vulkan.heap",
+            "bytes": 120259084288,
+            "trust": "trusted",
+            "note": null
+          }
+        ]
+      },
+      "apis": [
+        "vulkan"
+      ]
+    }
+  ],
+  "warnings": []
+}

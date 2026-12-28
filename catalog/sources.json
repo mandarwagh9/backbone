@@ -1,0 +1,713 @@
+{
+  "schema": "backbone.catalog/1",
+  "updated": "2026-12-22",
+  "models": [
+    {
+      "id": "qwen3.5-0.8b",
+      "name": "Qwen3.5 0.8B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 262144,
+        "kv_bytes_per_token": 12288,
+        "overhead_bytes": 650000000,
+        "active_fraction": 1.0
+      },
+      "quality": {
+        "rank": 10,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "load_tested": "2026-12-22, Core Ultra 5 125H laptop, CPU and Intel Arc GPU, llama.cpp b13603, text and image",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+              "path": "Qwen3.5-0.8B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+              "path": "Qwen3.5-0.8B-Q8_0.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5-2b",
+      "name": "Qwen3.5 2B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.5-2B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 262144,
+        "kv_bytes_per_token": 12288,
+        "overhead_bytes": 920000000,
+        "active_fraction": 1.0
+      },
+      "quality": {
+        "rank": 20,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-2B-GGUF",
+              "path": "Qwen3.5-2B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-2B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-2B-GGUF",
+              "path": "Qwen3.5-2B-Q8_0.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-2B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5-4b",
+      "name": "Qwen3.5 4B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 262144,
+        "kv_bytes_per_token": 32768,
+        "overhead_bytes": 1300000000,
+        "active_fraction": 1.0
+      },
+      "quality": {
+        "rank": 30,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "load_tested": "2026-12-23, Core Ultra 5 125H laptop, CPU and Intel Arc GPU, llama.cpp b13603, text and image",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "Qwen3.5-4B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q6_k",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "Qwen3.5-4B-Q6_K.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "Qwen3.5-4B-Q8_0.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-4B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5-9b",
+      "name": "Qwen3.5 9B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 262144,
+        "kv_bytes_per_token": 32768,
+        "overhead_bytes": 1400000000,
+        "active_fraction": 1.0
+      },
+      "quality": {
+        "rank": 40,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "Qwen3.5-9B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q6_k",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "Qwen3.5-9B-Q6_K.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "Qwen3.5-9B-Q8_0.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.5-9B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3.8-27b",
+      "name": "Qwen3.8 27B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 262144,
+        "kv_bytes_per_token": 65536,
+        "overhead_bytes": 2000000000,
+        "active_fraction": 1.0
+      },
+      "quality": {
+        "rank": 60,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "Qwen3.8-27B-UD-Q4_K_M.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q6_k",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "Qwen3.8-27B-UD-Q6_K.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "Qwen3.8-27B-Q8_0.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen3.8-27B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B A3B",
+      "publisher": "Qwen",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 1048576,
+        "kv_bytes_per_token": 20480,
+        "overhead_bytes": 2200000000,
+        "active_fraction": 0.058
+      },
+      "quality": {
+        "rank": 70,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q6_k",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "Q8_0/Qwen4-35B-A3B-Q8_0-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
+      "publisher": "Z.ai",
+      "abilities": [
+        "text",
+        "vision"
+      ],
+      "licence": {
+        "id": "MIT",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/zai-org/GLM-5.3-Flash"
+      },
+      "engine": "llama.cpp",
+      "sizing": {
+        "kind": "language",
+        "max_context_tokens": 1048576,
+        "kv_bytes_per_token": 720896,
+        "overhead_bytes": 6000000000,
+        "active_fraction": 0.056
+      },
+      "quality": {
+        "rank": 90,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_xl",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/GLM-5.3-Flash-GGUF",
+              "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/GLM-5.3-Flash-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "q6_k_xl",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/GLM-5.3-Flash-GGUF",
+              "path": "UD-Q6_K_XL/GLM-5.3-Flash-UD-Q6_K_XL-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/GLM-5.3-Flash-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sdxs-512",
+      "name": "SDXS 512",
+      "publisher": "IDKiro",
+      "abilities": [
+        "image"
+      ],
+      "licence": {
+        "id": "OpenRAIL++",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/IDKiro/sdxs-512-dreamshaper"
+      },
+      "engine": "stable-diffusion.cpp",
+      "sizing": {
+        "kind": "diffusion",
+        "width": 512,
+        "height": 512,
+        "steps": 1,
+        "guidance": 1.0,
+        "overhead_bytes": 400000000,
+        "suits_cpu": true
+      },
+      "quality": {
+        "rank": 10,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q8_0",
+          "load_tested": "2026-12-22, Core Ultra 5 125H laptop, CPU and Intel Arc GPU, stable-diffusion.cpp master-1282-96eeca1",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "concedo/sdxs-512-tinySDdistilled-GGUF",
+              "path": "sdxs-512-tinySDdistilled_Q8_0.gguf"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flux.2-klein-4b",
+      "name": "FLUX.2 klein 4B",
+      "publisher": "Black Forest Labs",
+      "abilities": [
+        "image"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B"
+      },
+      "engine": "stable-diffusion.cpp",
+      "sizing": {
+        "kind": "diffusion",
+        "width": 1024,
+        "height": 1024,
+        "steps": 4,
+        "guidance": 1.0,
+        "overhead_bytes": 200000000,
+        "suits_cpu": false
+      },
+      "quality": {
+        "rank": 30,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q2_k",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/FLUX.2-klein-4B-GGUF",
+              "path": "flux-2-klein-4b-Q2_K.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-Q2_K.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/vae-text-encorder-for-flux-klein-4b",
+              "path": "split_files/vae/flux2-vae.safetensors"
+            }
+          ]
+        },
+        {
+          "id": "q4_k_m",
+          "load_tested": "2026-12-23, Core Ultra 5 125H laptop, Intel Arc GPU, stable-diffusion.cpp master-1282-96eeca1",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/FLUX.2-klein-4B-GGUF",
+              "path": "flux-2-klein-4b-Q4_K_M.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/vae-text-encorder-for-flux-klein-4b",
+              "path": "split_files/vae/flux2-vae.safetensors"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/FLUX.2-klein-4B-GGUF",
+              "path": "flux-2-klein-4b-Q8_0.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-Q8_0.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/vae-text-encorder-for-flux-klein-4b",
+              "path": "split_files/vae/flux2-vae.safetensors"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image-Turbo",
+      "publisher": "Tongyi-MAI",
+      "abilities": [
+        "image"
+      ],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial_use": "yes",
+        "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+      },
+      "engine": "stable-diffusion.cpp",
+      "sizing": {
+        "kind": "diffusion",
+        "width": 1024,
+        "height": 1024,
+        "steps": 8,
+        "guidance": 1.0,
+        "overhead_bytes": 2000000000,
+        "suits_cpu": false
+      },
+      "quality": {
+        "rank": 40,
+        "basis": "Editorial: model size and release generation. Backbone has not benchmarked it."
+      },
+      "added": "2026-12-22",
+      "review_by": "2027-03-22",
+      "variants": [
+        {
+          "id": "q4_k_m",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/Z-Image-Turbo-GGUF",
+              "path": "z-image-turbo-Q4_K_M.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-Q4_K_M.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/vae/ae.safetensors"
+            }
+          ]
+        },
+        {
+          "id": "q8_0",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/Z-Image-Turbo-GGUF",
+              "path": "z-image-turbo-Q8_0.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-Q8_0.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/vae/ae.safetensors"
+            }
+          ]
+        },
+        {
+          "id": "bf16",
+          "files": [
+            {
+              "role": "diffusion_model",
+              "repo": "unsloth/Z-Image-Turbo-GGUF",
+              "path": "z-image-turbo-BF16.gguf"
+            },
+            {
+              "role": "text_encoder",
+              "repo": "unsloth/Qwen3-4B-GGUF",
+              "path": "Qwen3-4B-BF16.gguf"
+            },
+            {
+              "role": "vae",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/vae/ae.safetensors"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

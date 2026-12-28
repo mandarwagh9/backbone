@@ -1,0 +1,119 @@
+# Checks every pull request and every push to main. It needs no secrets, and downloads no models.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # New advisories about libraries appear without a change here.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  # The release runs the same checks first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Fixed, so that a new compiler with new hints does not fail somebody's pull request.
+  RUST: 1.97.1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rust:
+    name: Rust on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2025, ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default "$RUST"
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked --no-fail-fast
+
+  oldest-rust:
+    name: Oldest Rust on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    env:
+      # `rust-version` in Cargo.toml. packaging/test_packaging.py checks that they are the same.
+      OLDEST: "1.92"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$OLDEST" --profile minimal --no-self-update
+          rustup default "$OLDEST"
+      - name: Check
+        run: cargo check --workspace --all-targets --locked
+
+  page-and-packaging:
+    name: Page, packaging and licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Page
+        run: node --test crates/cli/src/web/test.mjs
+      - name: Packaging
+        run: python3 -m unittest discover packaging
+      - name: Licences of Backbone's own folders
+        run: python3 packaging/licences.py
+
+  libraries:
+    name: Libraries and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
+      DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+      LINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get cargo-deny and actionlint
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o deny.tar.gz "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$DENY.tar.gz"
+          curl -sSfL -o lint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          printf '%s  %s\n' "$DENY_SHA256" deny.tar.gz "$LINT_SHA256" lint.tar.gz | sha256sum --check --strict
+          tar -xzf deny.tar.gz --strip-components=1 "$DENY/cargo-deny"
+          tar -xzf lint.tar.gz actionlint
+      - name: Known faults, licences and origin of the libraries
+        run: '"$RUNNER_TEMP/cargo-deny" --locked check'
+      - name: Workflows
+        run: '"$RUNNER_TEMP/actionlint" -color'

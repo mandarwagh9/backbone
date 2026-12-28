@@ -1,0 +1,122 @@
+# Tries Backbone on one of GitHub's Macs. It starts only by hand, because in a private repository every
+# minute on a Mac counts for several of the included ones. These are virtual Macs: they show whether something
+# works, and their speed says nothing about a real Mac.
+name: Try it on a Mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Which macOS
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
+
+permissions:
+  contents: read
+
+concurrency: mac-${{ inputs.system }}
+
+jobs:
+  mac:
+    runs-on: ${{ inputs.system }}
+    timeout-minutes: 35
+    env:
+      BACKBONE_BUILD: ${{ github.sha }}
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: What macOS says about itself
+        run: |
+          sw_vers
+          sysctl hw.memsize hw.physicalcpu hw.logicalcpu hw.nperflevels machdep.cpu.brand_string
+          vm_stat
+          system_profiler SPDisplaysDataType
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: What Backbone detects
+        if: ${{ !cancelled() }}
+        run: |
+          target/release/backbone doctor
+          target/release/backbone plan
+
+      - name: Tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: cargo test --release --locked --no-fail-fast
+
+      - name: Text, a question about a picture, and a picture
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: target/release/backbone check --yes --output report.txt
+
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          cat report.txt
+          if grep -q "^Result: PROBLEM" report.txt; then echo "::error::A step had a problem"; exit 1; fi
+
+      - name: Start, chat, and an end by force
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          target/release/backbone start --small --yes --no-browser < /dev/null > start.txt 2>&1 &
+          backbone=$!
+          for _ in $(seq 60); do curl -sf localhost:8642/backbone/status && break; sleep 1; done
+          cat start.txt
+          curl -sS --max-time 120 localhost:8642/v1/chat/completions -H 'Content-Type: application/json' \
+            -d '{"model":"text","max_tokens":40,"messages":[{"role":"user","content":"What is the capital of Peru?"}]}'
+          echo
+          pgrep -fl llama-server
+          kill -9 $backbone
+          sleep 3
+          if pgrep -fl llama-server; then echo "the engine is still running"; exit 1; fi
+          echo "the engine ended with Backbone"
+
+      - name: The page in Safari, with real models
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q selenium==4.55.0 playwright==1.66.1 psutil==7.2.2 filelock==4.7.0
+          sudo safaridriver --enable
+          target/release/backbone start --small --yes --no-browser --port 8643 < /dev/null > page.txt 2>&1 &
+          backbone=$!
+          for _ in $(seq 60); do curl -sf localhost:8643/backbone/status && break; sleep 1; done
+          result=0
+          "$RUNNER_TEMP/venv/bin/python" crates/cli/web-dev/safari.py 8643 . || result=$?
+          cat page.txt
+          kill $backbone
+          exit $result
+
+      - name: Every part of the page, in the engine of Safari
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          # The test of the snippets needs Windows' PowerShell.
+          tests=()
+          for t in crates/cli/src/web/*.test.mjs; do [[ $t == *snippets* ]] || tests+=("$t"); done
+          node --test "${tests[@]}"
+          "$RUNNER_TEMP/venv/bin/python" -m playwright install webkit
+          BROWSER=webkit "$RUNNER_TEMP/venv/bin/python" crates/cli/web-dev/use.py
+
+      - name: Files and the engines' messages
+        if: ${{ !cancelled() }}
+        run: |
+          cd ~/Library/Application\ Support/Backbone
+          du -sh ./*
+          for f in logs/*; do echo "== $f"; tail -n 150 "$f"; done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: report-${{ inputs.system }}
+          path: |
+            report.txt
+            *.png
+          retention-days: 7

@@ -1,0 +1,133 @@
+/* Chat. Two columns: beside the text stands what the machine says about it, such as the speed of an
+   answer or how full the context is. Text, code and the box for writing all begin at the same edge,
+   and fields reach out from it by `--out`. A narrow page has one column, with the facts below. */
+#view-chat { --side: 10rem; --out: calc(3 * var(--s)); container: chat / inline-size; display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar) - var(--edge)); margin-bottom: calc(-1 * var(--edge)); }
+#view-chat > :not(.unseen) { width: 100%; }
+
+#view-chat h2.name { margin-bottom: calc(6 * var(--s)); font-size: var(--large); }
+#view-chat .turns { flex: 1; list-style: none; margin: 0; padding: 0 0 calc(8 * var(--s)); }
+#view-chat .turn { display: grid; grid-template-columns: minmax(0, 1fr); }
+#view-chat .turn + .turn { margin-top: calc(6 * var(--s)); }
+#view-chat .turn.mine + .turn.answer { margin-top: calc(3 * var(--s)); }
+#view-chat .turn.answer + .turn.mine { margin-top: calc(10 * var(--s)); }
+#view-chat .side { display: flex; flex-wrap: wrap; align-items: center; margin-left: calc(-2 * var(--s) - 1px); min-height: 1.75rem; }
+#view-chat .versions { display: inline-flex; align-items: center; }
+#view-chat .facts { margin: calc(2 * var(--s)) 0 0; }
+#view-chat .facts span:not(:last-child)::after, #view-chat .context span:not(:last-child)::after { content: ", "; }
+#view-chat .facts:empty { display: none; }
+
+#view-chat .mine .body { margin-inline: calc(-1 * var(--edge)); padding: calc(3 * var(--s)) var(--edge); background: var(--mine); }
+#view-chat .mine .body > * { margin: 0; }
+#view-chat .mine .body > * + * { margin-top: calc(3 * var(--s)); }
+#view-chat .said { white-space: pre-wrap; max-width: 35rem; }
+#view-chat .folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden; }
+#view-chat .mine .body > .small { margin: calc(2 * var(--s)) 0 0 calc(-2 * var(--s) - 1px); }
+#view-chat .images { display: flex; flex-wrap: wrap; gap: calc(3 * var(--s)); }
+#view-chat .images img { display: block; max-width: min(100%, 24rem); max-height: 18rem; }
+#view-chat .file summary { list-style: none; cursor: pointer; }
+#view-chat .file summary::-webkit-details-marker { display: none; }
+#view-chat .file summary::after { content: "Show" / ""; margin-left: calc(3 * var(--s)); font-size: var(--small); text-decoration: underline; text-underline-offset: 0.2em; }
+#view-chat .file[open] summary::after { content: "Hide" / ""; }
+#view-chat .file summary .quiet { margin-left: calc(2 * var(--s)); }
+#view-chat .file pre { max-height: 24rem; margin-bottom: 0; padding: 0; overflow: auto; }
+#view-chat .editor textarea { min-height: 5rem; resize: none; overflow: hidden; }
+
+#view-chat .wait { margin: 0; }
+#view-chat .note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s) calc(4 * var(--s)); }
+#view-chat .note > * { margin-top: calc(4 * var(--s)); margin-bottom: 0; }
+#view-chat .note:empty { display: none; }
+#view-chat .answer .side { margin-top: calc(3 * var(--s)); }
+#view-chat .answer .side:empty { visibility: hidden; }
+#view-chat .earlier h3 { margin-bottom: calc(3 * var(--s)); }
+#view-chat .cut { display: flex; flex-wrap: wrap; align-items: center; gap: 0 calc(3 * var(--s)); margin-block: calc(8 * var(--s)); border-top: 1px solid var(--ink); }
+
+/* The line above the box is a ruler: black as far as the context is used, grey for what is in the box. */
+#view-chat .foot { position: sticky; bottom: 0; width: auto; margin-inline: calc(-1 * var(--edge)); padding: 0 var(--edge) calc(4 * var(--s)); background: var(--paper); }
+#view-chat .meter { display: flex; height: 3px; margin-bottom: calc(3 * var(--s)); border-bottom: 1px solid var(--line); }
+#view-chat .meter span { height: 3px; }
+#view-chat .meter .used { background: var(--ink); }
+#view-chat .meter .more { background: var(--quiet); }
+#view-chat .context { margin-bottom: calc(2 * var(--s)); }
+#view-chat .context:empty { display: none; }
+#view-chat .to-end { position: absolute; right: var(--edge); bottom: calc(100% + 2 * var(--s)); }
+#view-chat .write textarea { min-height: 3rem; max-height: min(40dvh, 24rem); padding-block: calc(2.5 * var(--s)); line-height: 1.5; resize: none; }
+#view-chat textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#view-chat .write .row { display: flex; align-items: center; gap: calc(2 * var(--s)); margin-top: calc(2 * var(--s)); }
+#view-chat .write .settings { min-width: 0; margin-right: auto; border-color: transparent; padding-inline: calc(2 * var(--s)); text-align: left; text-decoration: underline; text-decoration-color: var(--quiet); text-underline-offset: 0.2em; }
+#view-chat .write .settings.own { font-weight: 700; }
+#view-chat .write .main { min-width: 5.5rem; }
+#view-chat .added { list-style: none; display: flex; flex-wrap: wrap; gap: calc(3 * var(--s)); margin: 0 0 calc(3 * var(--s)); padding: 0; }
+#view-chat .added li { display: flex; flex-direction: column; align-items: flex-start; }
+#view-chat .added img { display: block; height: 5rem; max-width: 12rem; object-fit: contain; }
+#view-chat .added li:not(.file) button { margin-left: calc(-2 * var(--s) - 1px); }
+#view-chat .added .file { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 calc(2 * var(--s)); width: 100%; padding: var(--s) calc(3 * var(--s)); background: var(--mine); }
+#view-chat .added .file button:last-child { margin-left: auto; }
+#view-chat .write .problem p, #view-chat .trouble p { margin: calc(2 * var(--s)) 0; }
+#view-chat.over .write textarea { outline: 4px solid var(--ink); }
+#view-chat .answer .prose > .code { margin-inline: calc(-1 * var(--edge)); padding-inline: calc(var(--edge) - var(--out)); }
+#view-chat .ahead:not(:empty) { margin-bottom: calc(4 * var(--s)); }
+#view-chat .ahead p { margin: 0; font-weight: 700; }
+#view-chat .offers { margin-bottom: calc(6 * var(--s)); }
+#view-chat .offers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(6 * var(--s)); }
+#view-chat .offers h3 { font-size: var(--body); }
+#view-chat .offers p { margin: var(--s) 0 calc(3 * var(--s)); }
+#view-chat .offers progress { margin-top: calc(3 * var(--s)); }
+/* Without a model there is nothing to write to, so the offers stand right below the heading. */
+#view-chat.needs :is(.write, .meter, .context, .to-end) { display: none; }
+#view-chat.needs .blank { flex: none; }
+#view-chat.needs .foot { position: static; }
+
+#view-chat .blank { flex: 1; display: flex; flex-direction: column; padding-bottom: calc(6 * var(--s)); }
+#view-chat .blank .about { margin: calc(5 * var(--s)) 0 0; display: grid; gap: calc(3 * var(--s)); }
+#view-chat .blank dt { font-weight: 700; }
+#view-chat .blank dd { margin: 0; }
+#view-chat .blank > p { max-width: 35rem; margin-top: calc(5 * var(--s)); }
+#view-chat .starts { list-style: none; margin: auto 0 0; padding: calc(8 * var(--s)) 0 0; }
+#view-chat .starts button { flex-direction: column; align-items: flex-start; gap: 0; padding: calc(2 * var(--s)) calc(var(--out) - 1px); margin-inline: calc(-1 * var(--out)); width: calc(100% + 2 * var(--out)); border-color: transparent; text-align: left; }
+
+/* The dialog stands outside of the section. */
+.chat-settings label { margin-top: calc(4 * var(--s)); }
+.chat-settings .numbers-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 calc(4 * var(--s)); }
+.chat-settings .numbers-row p { margin: var(--s) 0 0; }
+.chat-settings .actions { margin-top: calc(5 * var(--s)); }
+.chat-settings .save { margin-top: calc(6 * var(--s)); padding-top: calc(4 * var(--s)); border-top: 1px solid var(--line); }
+
+@container chat (min-width: 50rem) {
+  #view-chat h2.name { padding-left: calc(var(--side) + 8 * var(--s)); }
+  #view-chat .turn, #view-chat .foot, #view-chat .blank { display: grid; grid-template-columns: var(--side) minmax(0, 46rem); column-gap: calc(8 * var(--s)); }
+  #view-chat .turn.mine + .turn.answer { margin-top: calc(6 * var(--s)); }
+  #view-chat .turn > *, #view-chat .column { grid-column: 2; }
+  #view-chat .mine .body { width: fit-content; min-width: 12rem; max-width: calc(35rem + 2 * var(--out)); margin-inline: calc(-1 * var(--out)); padding-inline: var(--out); }
+  #view-chat .mine .editor { width: auto; }
+  #view-chat .mine .side { grid-area: 1 / 1; align-self: start; margin-top: calc(2.5 * var(--s)); }
+  /* It stays in sight beside a long answer. */
+  #view-chat .turn .facts { grid-area: 1 / 1 / 3; align-self: start; position: sticky; top: calc(var(--bar) + 6 * var(--s)); margin: 0.1rem 0 0; }
+  #view-chat .facts span, #view-chat .context span { display: block; }
+  #view-chat .facts span:not(:last-child)::after, #view-chat .context span:not(:last-child)::after { content: none; }
+  #view-chat .meter { grid-column: 1 / -1; margin-bottom: calc(4 * var(--s)); }
+  #view-chat .context { grid-column: 1; margin: calc(2.5 * var(--s)) 0 0; }
+  #view-chat .answer .prose > .code { margin-inline: calc(-1 * var(--out)) 0; padding-inline: 0; }
+  #view-chat .column { min-width: 0; margin-left: calc(-1 * var(--out)); }
+  #view-chat.needs .column { margin-left: 0; }
+  /* The rail says the same. */
+  #view-chat .trouble .quiet { display: none; }
+  #view-chat .cut { margin-left: calc(var(--side) + 8 * var(--s)); max-width: 46rem; }
+  #view-chat .blank { grid-template-rows: repeat(3, auto) 1fr; align-content: start; }
+  #view-chat .blank > * { grid-column: 2; }
+  #view-chat .blank .about { grid-column: 1; grid-row: 1 / 5; margin-top: calc(2 * var(--s)); align-content: start; }
+  #view-chat .blank .about dt { font-size: var(--small); }
+  #view-chat .blank h2 { grid-row: 1; }
+  #view-chat .starts { grid-row: 4; align-self: end; }
+}
+@container chat (min-width: 84rem) {
+  #view-chat .turn, #view-chat .foot, #view-chat .blank { grid-template-columns: 14rem minmax(0, 52rem); }
+  #view-chat h2.name { padding-left: 16rem; }
+  #view-chat .cut { margin-left: 16rem; max-width: 52rem; }
+}
+/* On a very low window, or when zoomed in, it would cover the conversation. */
+@media (max-height: 30rem) {
+  #view-chat .foot { position: static; }
+}
+@media (pointer: coarse) {
+  #view-chat .file summary { min-height: 2.75rem; align-content: center; }
+}

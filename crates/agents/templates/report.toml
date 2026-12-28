@@ -1,0 +1,6 @@
+description = "Writes a report over all files in a small folder"
+instructions = """
+Write a report with one line for each file, in the order of the file names.
+Each line has the name of the file and then what matters most in it, with names, dates and amounts exactly as the file has them.
+Do not leave out a file.
+"""

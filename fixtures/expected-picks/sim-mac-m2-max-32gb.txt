@@ -1,0 +1,9 @@
+budget    22.25 GiB: 22.2 GiB of the 32.0 GiB that the GPU shares with the system, with room kept for the driver and other programs
+loaded    TakeTurns, 35.57 GiB to download
+text      qwen3.8-27b q4_k_m on gpu0, 20.15 GiB, context 32768, experimental
+          passed over qwen3.8-27b q6_k: needs about 25.2 GiB
+vision    qwen3.8-27b q4_k_m on gpu0, 20.15 GiB, context 32768, experimental
+image     z-image-turbo bf16 on gpu0, 21.14 GiB, experimental
+note      The language and image models take turns in memory, so switching between them means waiting for a reload. SDXS 512 is less capable but could stay loaded beside Qwen3.8 27B.
+note      Backbone has never run on a real Mac, only on a virtual one without a usable GPU. A model may fail to load.
+note      Not yet test-loaded by Backbone's makers: Qwen3.8 27B (q4_k_m), Z-Image-Turbo (bf16).

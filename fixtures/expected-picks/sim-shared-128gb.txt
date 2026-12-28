@@ -1,0 +1,7 @@
+budget    110.25 GiB: 110.2 GiB of the 127.4 GiB that the GPU shares with the system, with room kept for the driver and other programs
+loaded    Together, 67.56 GiB to download
+text      qwen4-35b-a3b q6_k on gpu0, 50.96 GiB, context 32768
+          passed over qwen4-35b-a3b q8_0: would write only about 7 tokens per second (estimate)
+vision    qwen4-35b-a3b q6_k on gpu0, 50.96 GiB, context 32768
+image     z-image-turbo bf16 on gpu0, 21.14 GiB
+note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q6_k), Z-Image-Turbo (bf16).

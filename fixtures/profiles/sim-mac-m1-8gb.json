@@ -1,0 +1,53 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "simulated",
+    "note": "GPU memory from a public log, llama.cpp issue 21946. The log does not name the RAM; 8 GB fits its number. Backbone has never run on a real Mac."
+  },
+  "os": {
+    "family": "macos",
+    "version": null,
+    "arch": "aarch64"
+  },
+  "cpu": {
+    "name": "Apple M1",
+    "physical_cores": 8,
+    "logical_cores": 8,
+    "performance_cores": 4,
+    "features": [
+      "neon",
+      "dotprod"
+    ]
+  },
+  "ram": {
+    "total_bytes": 8589934592
+  },
+  "devices": [
+    {
+      "id": "gpu0",
+      "name": "Apple M1",
+      "vendor": "apple",
+      "kind": "integrated",
+      "pci": null,
+      "driver": null,
+      "memory": {
+        "shared_with_ram": true,
+        "usable_bytes": 5726630000,
+        "set_aside_bytes": 0,
+        "basis": "metal.recommended_working_set",
+        "observations": [
+          {
+            "source": "metal.recommended_working_set",
+            "bytes": 5726630000,
+            "trust": "trusted",
+            "note": null
+          }
+        ]
+      },
+      "apis": [
+        "metal"
+      ]
+    }
+  ],
+  "warnings": []
+}

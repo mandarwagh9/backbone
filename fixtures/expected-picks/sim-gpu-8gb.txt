@@ -1,0 +1,10 @@
+budget    7.00 GiB: 7.0 GiB on the graphics card, after a safety margin
+loaded    TakeTurns, 8.97 GiB to download
+text      qwen3.5-4b q6_k on gpu0, 6.12 GiB, context 32768, experimental
+          passed over qwen3.5-4b q8_0: needs about 7.1 GiB
+vision    qwen3.5-4b q6_k on gpu0, 6.12 GiB, context 32768, experimental
+image     flux.2-klein-4b q4_k_m on gpu0, 5.25 GiB, experimental
+          passed over flux.2-klein-4b q8_0: needs about 8.5 GiB
+note      The language and image models take turns in memory, so switching between them means waiting for a reload.
+note      Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.
+note      Not yet test-loaded by Backbone's makers: Qwen3.5 4B (q6_k).

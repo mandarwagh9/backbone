@@ -1,0 +1,108 @@
+//! What the planner recommends for one machine.
+
+use crate::{Ability, Document, EngineKind};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Plan {
+    pub schema: String,
+    /// True when the profile was written by hand.
+    pub simulated: bool,
+    pub budget: Budget,
+    /// At most one pick per ability. Text and vision often name the same model.
+    pub picks: Vec<Pick>,
+    pub residency: Residency,
+    /// Bytes to fetch for all picks, with shared files counted once.
+    pub download_bytes: u64,
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
+impl Document for Plan {
+    const SCHEMA: &'static str = "backbone.plan/1";
+}
+
+impl Plan {
+    pub fn pick(&self, ability: Ability) -> Option<&Pick> {
+        self.picks.iter().find(|p| p.ability == ability)
+    }
+}
+
+/// Memory the planner allowed itself, after reserves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Budget {
+    /// Available to models across the chosen devices, or in RAM when running on the CPU.
+    pub bytes: u64,
+    /// How the number was reached, in words.
+    pub explanation: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Pick {
+    pub ability: Ability,
+    pub model_id: String,
+    pub variant_id: String,
+    pub engine: EngineKind,
+    pub placement: Placement,
+    /// False when nothing fits and this is only the smallest model there is.
+    pub fits: bool,
+    /// Estimated memory while running, including working buffers.
+    pub memory_bytes: u64,
+    /// Context length the estimate assumes. Absent for image models.
+    pub context_tokens: Option<u32>,
+    /// One sentence for the user.
+    pub reason: String,
+    pub runner_up: Option<RunnerUp>,
+    /// Only ever filled from a run on this machine. `None` is shown as "unmeasured".
+    pub measured: Option<Measurement>,
+    /// True when Backbone has never been tested on this kind of placement.
+    #[serde(default)]
+    pub experimental: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "on", rename_all = "snake_case")]
+pub enum Placement {
+    Cpu,
+    /// One or more device ids from the profile.
+    Gpu {
+        devices: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunnerUp {
+    pub model_id: String,
+    pub variant_id: String,
+    pub why_not: String,
+}
+
+/// How the picks share memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Residency {
+    /// Every pick can stay loaded at once.
+    Together,
+    /// Each pick fits alone. Switching between language and image work reloads a model.
+    TakeTurns,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Measurement {
+    pub value: f64,
+    pub unit: SpeedUnit,
+    /// Number of runs behind the value.
+    pub runs: u32,
+    /// ISO date of the run.
+    pub date: String,
+    /// Engine version and settings that produced it.
+    pub conditions: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeedUnit {
+    TokensPerSecond,
+    SecondsPerImage,
+}

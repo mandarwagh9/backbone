@@ -1,0 +1,55 @@
+name: Hardware report
+description: How Backbone runs on your computer, good or bad
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Backbone has never run on an NVIDIA card, an AMD card or a real Mac. A report from one of these is worth a lot, also when everything works.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - NVIDIA graphics card
+        - AMD graphics card
+        - Several graphics cards
+        - Mac with an Apple chip
+        - Intel GPU
+        - AMD processor with built-in GPU
+        - Processor only
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Exact model and memory
+      placeholder: RTX 4070, 12 GB, and 32 GB of RAM
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and graphics driver
+      placeholder: Ubuntu 24.04, NVIDIA driver 580.95
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Report of `backbone check`
+      description: It asks before it downloads two small models (1.3 GiB) and writes `backbone-report.txt`, with the hardware report inside. Read it before you paste it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Output of `backbone plan`
+      render: text
+  - type: textarea
+    id: notes
+    attributes:
+      label: Is anything wrong?
+      description: For example a card that is missing, a wrong amount of memory, or a model that is much too small or too slow for this computer.

@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan",
+  "type": "object",
+  "properties": {
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    },
+    "download_bytes": {
+      "description": "Bytes to fetch for all picks, with shared files counted once.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "notes": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "picks": {
+      "description": "At most one pick per ability. Text and vision often name the same model.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Pick"
+      }
+    },
+    "residency": {
+      "$ref": "#/$defs/Residency"
+    },
+    "schema": {
+      "type": "string"
+    },
+    "simulated": {
+      "description": "True when the profile was written by hand.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema",
+    "simulated",
+    "budget",
+    "picks",
+    "residency",
+    "download_bytes"
+  ],
+  "$defs": {
+    "Ability": {
+      "description": "What a model can do for the user.",
+      "oneOf": [
+        {
+          "description": "Text in, text out.",
+          "type": "string",
+          "const": "text"
+        },
+        {
+          "description": "Images and text in, text out.",
+          "type": "string",
+          "const": "vision"
+        },
+        {
+          "description": "Text in, image out.",
+          "type": "string",
+          "const": "image"
+        }
+      ]
+    },
+    "Budget": {
+      "description": "Memory the planner allowed itself, after reserves.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "description": "Available to models across the chosen devices, or in RAM when running on the CPU.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "explanation": {
+          "description": "How the number was reached, in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bytes",
+        "explanation"
+      ]
+    },
+    "EngineKind": {
+      "type": "string",
+      "enum": [
+        "llama.cpp",
+        "stable-diffusion.cpp"
+      ]
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "conditions": {
+          "description": "Engine version and settings that produced it.",
+          "type": "string"
+        },
+        "date": {
+          "description": "ISO date of the run.",
+          "type": "string"
+        },
+        "runs": {
+          "description": "Number of runs behind the value.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "unit": {
+          "$ref": "#/$defs/SpeedUnit"
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "runs",
+        "date",
+        "conditions"
+      ]
+    },
+    "Pick": {
+      "type": "object",
+      "properties": {
+        "ability": {
+          "$ref": "#/$defs/Ability"
+        },
+        "context_tokens": {
+          "description": "Context length the estimate assumes. Absent for image models.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "engine": {
+          "$ref": "#/$defs/EngineKind"
+        },
+        "experimental": {
+          "description": "True when Backbone has never been tested on this kind of placement.",
+          "type": "boolean",
+          "default": false
+        },
+        "fits": {
+          "description": "False when nothing fits and this is only the smallest model there is.",
+          "type": "boolean"
+        },
+        "measured": {
+          "description": "Only ever filled from a run on this machine. `None` is shown as \"unmeasured\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measurement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_bytes": {
+          "description": "Estimated memory while running, including working buffers.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "model_id": {
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement"
+        },
+        "reason": {
+          "description": "One sentence for the user.",
+          "type": "string"
+        },
+        "runner_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunnerUp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "variant_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ability",
+        "model_id",
+        "variant_id",
+        "engine",
+        "placement",
+        "fits",
+        "memory_bytes",
+        "reason"
+      ]
+    },
+    "Placement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "string",
+              "const": "cpu"
+            }
+          },
+          "required": [
+            "on"
+          ]
+        },
+        {
+          "description": "One or more device ids from the profile.",
+          "type": "object",
+          "properties": {
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "on": {
+              "type": "string",
+              "const": "gpu"
+            }
+          },
+          "required": [
+            "on",
+            "devices"
+          ]
+        }
+      ]
+    },
+    "Residency": {
+      "description": "How the picks share memory.",
+      "oneOf": [
+        {
+          "description": "Every pick can stay loaded at once.",
+          "type": "string",
+          "const": "together"
+        },
+        {
+          "description": "Each pick fits alone. Switching between language and image work reloads a model.",
+          "type": "string",
+          "const": "take_turns"
+        }
+      ]
+    },
+    "RunnerUp": {
+      "type": "object",
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "variant_id": {
+          "type": "string"
+        },
+        "why_not": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id",
+        "variant_id",
+        "why_not"
+      ]
+    },
+    "SpeedUnit": {
+      "type": "string",
+      "enum": [
+        "tokens_per_second",
+        "seconds_per_image"
+      ]
+    }
+  }
+}

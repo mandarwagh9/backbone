@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look at [When something goes wrong](https://github.com/mandarwagh9/backbone/blob/main/docs/user-guide.md#when-something-goes-wrong) first. Report security faults [privately](https://github.com/mandarwagh9/backbone/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: With the command you ran and the whole message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat it?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `backbone --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where is this Backbone from?
+      options:
+        - Package from the releases page
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `backbone doctor`
+      description: It holds no user name, computer name or serial number.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Report of `backbone check`
+      description: It tries text and pictures with small models (1.3 GiB, it asks first) and writes `backbone-report.txt`. Read it before you paste it. If it does not get that far, say where it stops.
+      render: text

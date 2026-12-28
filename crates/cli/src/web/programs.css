@@ -1,0 +1,134 @@
+/* For programs: the address, the workbench and the rules. */
+
+#view-programs h3 { margin-top: calc(12 * var(--s)); scroll-margin-top: calc(var(--bar) + 6 * var(--s)); }
+#view-programs h3:focus { outline: none; }
+#view-programs .lead { max-width: 40rem; }
+#view-programs code { background: none; padding: 0; }
+#view-programs ul { list-style: none; margin: calc(3 * var(--s)) 0; padding: 0; }
+#view-programs dl { margin: 0; }
+#view-programs dd { margin: 0; }
+
+#view-programs .base h3, #view-programs .needs h3 { margin-top: calc(8 * var(--s)); }
+#view-programs .base p { margin: var(--s) 0 0; }
+#view-programs .base p:not(.quiet) { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--s)) calc(6 * var(--s)); }
+#view-programs .base span { font: 700 var(--title)/1.3 var(--mono); letter-spacing: -0.02em; }
+
+/* The names of models by their work, by themselves, and the key: three columns when there is room. */
+#view-programs .needs { display: grid; gap: 0 calc(8 * var(--s)); }
+#view-programs .needs .quiet { margin: var(--s) 0 0; }
+#view-programs .needs > div > div { display: grid; gap: calc(4 * var(--s)) calc(8 * var(--s)); }
+
+#view-programs .both { display: grid; gap: 0 calc(12 * var(--s)); }
+
+/* A name, what it is, and a button. */
+#view-programs :is(.names, .commands) li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 calc(4 * var(--s)); align-items: baseline; padding: var(--s) 0; }
+#view-programs :is(.names, .commands) code { font-weight: 700; }
+#view-programs :is(.names, .commands) li > span { grid-column: 1 / -1; }
+#view-programs .names li > span { font-size: var(--small); }
+#view-programs .names li > .quiet { margin: 0; }
+#view-programs :is(.names, .commands) button { grid-area: 1 / 2; }
+#view-programs .option { white-space: nowrap; }
+
+/* One of several, side by side. */
+#view-programs .choice { display: flex; flex-wrap: wrap; gap: var(--s); margin: 0; padding: 0; border: 0; }
+#view-programs .choice label { position: relative; display: flex; align-items: center; min-height: 2.25rem; margin: 0; padding: 0 calc(3 * var(--s)); font-weight: 400; cursor: pointer; }
+#view-programs .choice label:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+#view-programs .choice label:has(:checked) { color: var(--paper); background: var(--ink); text-decoration: none; }
+#view-programs .choice label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* The workbench. The request is on the paper, and the answer on the light blue field up to the edge. */
+#view-programs .bench { display: grid; margin: calc(4 * var(--s)) calc(-1 * var(--edge)) 0; }
+#view-programs .bench > div { min-width: 0; padding: calc(4 * var(--s)) var(--edge) calc(6 * var(--s)); }
+#view-programs .tasks { margin-top: calc(3 * var(--s)); }
+#view-programs .to { margin: calc(4 * var(--s)) 0 calc(2 * var(--s)); }
+#view-programs .ask pre { min-height: 15rem; margin: 0; }
+#view-programs .shelf { display: flex; gap: calc(4 * var(--s)); align-items: flex-start; margin-top: calc(4 * var(--s)); }
+#view-programs .shelf img { width: 8rem; border: 1px solid var(--line); }
+#view-programs .shelf p { margin: 0; }
+
+#view-programs .line { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr); font: var(--small)/1.6 var(--mono); }
+#view-programs .line .text { white-space: pre-wrap; overflow-wrap: anywhere; color: transparent; padding: 0 calc(2 * var(--s)); }
+#view-programs .line .number { color: var(--quiet); user-select: none; }
+#view-programs .line .who { display: none; }
+#view-programs .line.differs .number { color: var(--problem); font-weight: 700; }
+#view-programs .line.differs .text { box-shadow: inset 3px 0 0 var(--problem); }
+#view-programs .editor { position: relative; }
+#view-programs .under { min-height: 15rem; padding: calc(2 * var(--s)) 0; border: 1px solid transparent; }
+#view-programs .editor textarea {
+  position: absolute; inset: 0 0 0 2rem; width: calc(100% - 2rem); height: 100%; min-height: 0; margin: 0;
+  padding: calc(2 * var(--s)); font: var(--small)/1.6 var(--mono); background: transparent; resize: none; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* The answer. */
+#view-programs .status { scroll-margin: calc(var(--bar) + 4 * var(--s)) 0 16rem; display: flex; justify-content: space-between; gap: calc(4 * var(--s)); margin: 0; font-size: var(--title); font-weight: 700; line-height: 1.2; }
+#view-programs .status .numbers { white-space: nowrap; }
+#view-programs .said { margin: calc(2 * var(--s)) 0 0; }
+#view-programs .trace { margin: calc(4 * var(--s)) 0; }
+#view-programs .trace svg { display: block; width: 100%; height: 3rem; overflow: visible; }
+#view-programs .trace path { fill: none; stroke: currentColor; stroke-width: 1px; }
+#view-programs .marks { position: relative; height: 1.5rem; margin-top: var(--s); font-size: var(--small); font-variant-numeric: tabular-nums; }
+#view-programs .marks span { position: absolute; translate: -50%; white-space: nowrap; }
+#view-programs .marks .first { translate: 0; }
+#view-programs .marks .last { translate: -100%; }
+#view-programs .reply dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); font-size: var(--small); }
+#view-programs .views { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: calc(4 * var(--s)); }
+#view-programs .views:empty { display: none; }
+#view-programs .raw { max-height: max(18rem, 100dvh - 34rem); margin-top: calc(3 * var(--s)); overflow: auto; font: var(--small)/1.5 var(--mono); }
+#view-programs .raw pre { margin: 0; padding: 0; background: none; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+#view-programs .event { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); }
+#view-programs .event .place { display: block; }
+#view-programs .event .value { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 700; }
+#view-programs .event:first-child .value { font-weight: 400; }
+#view-programs .plain { margin-top: calc(3 * var(--s)); }
+#view-programs .plain img { display: block; width: 100%; }
+#view-programs .words { white-space: pre-wrap; }
+
+#view-programs .past table { width: 100%; margin-top: calc(3 * var(--s)); }
+#view-programs .past button { white-space: nowrap; }
+#view-programs .past :is(th, td) { padding: var(--s) calc(4 * var(--s)) var(--s) 0; border: 0; vertical-align: baseline; }
+#view-programs .past :is(th, td):last-child { padding-right: 0; text-align: right; }
+
+/* The rules. */
+#view-programs .rules { max-width: 40rem; }
+#view-programs .rules li + li { margin-top: calc(3 * var(--s)); }
+#view-programs .live { align-self: start; margin-top: calc(3 * var(--s)); }
+#view-programs .live dt { font-size: var(--small); }
+#view-programs .live dd { margin-bottom: calc(3 * var(--s)); font-size: var(--large); font-weight: 700; line-height: 1.3; }
+#view-programs .refusals li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0 calc(2 * var(--s)); align-items: baseline; padding: calc(2 * var(--s)) 0; }
+#view-programs .refusals .numbers { grid-area: 1 / 1; }
+#view-programs .refusals strong { grid-area: 1 / 2; }
+#view-programs .refusals span:not(.numbers) { grid-area: 2 / 2; }
+#view-programs .refusals button { grid-area: 1 / 3; }
+#view-programs .limits { margin-top: calc(6 * var(--s)); }
+#view-programs caption { padding-bottom: calc(2 * var(--s)); font-weight: 700; text-align: left; }
+#view-programs .limits td { padding: var(--s) calc(6 * var(--s)) var(--s) 0; border: 0; }
+#view-programs .limits td + td { white-space: nowrap; }
+#view-programs .commands li { padding: calc(2 * var(--s)) 0; }
+
+@media (max-width: 40rem) {
+  #view-programs .base span { font-size: var(--large); }
+  #view-programs .limits td { padding-right: calc(3 * var(--s)); }
+  #view-programs .past :is(th, td):is(:nth-child(1), :nth-child(4), :nth-child(6)) { display: none; }
+  #view-programs .past :is(th, td) { padding-right: calc(2 * var(--s)); }
+}
+@media (min-width: 48rem) {
+  #view-programs .needs > div > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #view-programs .refusals li { grid-template-columns: 3rem 18rem minmax(0, 1fr) auto; }
+  #view-programs .refusals span:not(.numbers) { grid-area: 1 / 3; }
+  #view-programs .refusals button { grid-area: 1 / 4; }
+}
+@media (min-width: 70rem) {
+  #view-programs .both { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
+  #view-programs .needs { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  #view-programs .needs > div > div { align-items: start; }
+  #view-programs .needs > div:last-child > div { grid-template-columns: none; }
+  #view-programs .bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* As high as the window, so that nothing moves while an answer comes. */
+  #view-programs :is(.under, .ask pre) { min-height: max(15rem, 100dvh - 23rem); }
+  #view-programs .stay { position: sticky; top: calc(4 * var(--s)); }
+}
+@media (pointer: coarse) {
+  #view-programs .choice label { min-height: 2.75rem; }
+  #view-programs .editor :is(.line, textarea) { font-size: 1rem; }
+}

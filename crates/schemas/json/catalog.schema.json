@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catalog",
+  "type": "object",
+  "properties": {
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Model"
+      }
+    },
+    "schema": {
+      "type": "string"
+    },
+    "updated": {
+      "description": "ISO date of the last edit.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "updated",
+    "models"
+  ],
+  "$defs": {
+    "Ability": {
+      "description": "What a model can do for the user.",
+      "oneOf": [
+        {
+          "description": "Text in, text out.",
+          "type": "string",
+          "const": "text"
+        },
+        {
+          "description": "Images and text in, text out.",
+          "type": "string",
+          "const": "vision"
+        },
+        {
+          "description": "Text in, image out.",
+          "type": "string",
+          "const": "image"
+        }
+      ]
+    },
+    "CommercialUse": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no",
+        "conditional"
+      ]
+    },
+    "EngineKind": {
+      "type": "string",
+      "enum": [
+        "llama.cpp",
+        "stable-diffusion.cpp"
+      ]
+    },
+    "FileRole": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "text_encoder",
+            "vae"
+          ]
+        },
+        {
+          "description": "Complete model, or the main part of a language model.",
+          "type": "string",
+          "const": "weights"
+        },
+        {
+          "description": "Lets a language model read images.",
+          "type": "string",
+          "const": "vision_projector"
+        },
+        {
+          "description": "Diffusion transformer or U-Net shipped apart from its other parts.",
+          "type": "string",
+          "const": "diffusion_model"
+        }
+      ]
+    },
+    "Licence": {
+      "type": "object",
+      "properties": {
+        "commercial_use": {
+          "$ref": "#/$defs/CommercialUse"
+        },
+        "id": {
+          "description": "SPDX identifier, or the publisher's own name for it.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "commercial_use",
+        "url"
+      ]
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "abilities": {
+          "description": "A model that lists both `text` and `vision` covers two abilities with one download.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Ability"
+          }
+        },
+        "added": {
+          "description": "ISO date the entry was added.",
+          "type": "string"
+        },
+        "engine": {
+          "$ref": "#/$defs/EngineKind"
+        },
+        "id": {
+          "type": "string"
+        },
+        "licence": {
+          "$ref": "#/$defs/Licence"
+        },
+        "name": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        },
+        "review_by": {
+          "description": "ISO date after which the entry should be looked at again.",
+          "type": "string"
+        },
+        "sizing": {
+          "$ref": "#/$defs/Sizing"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Variant"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "publisher",
+        "abilities",
+        "licence",
+        "engine",
+        "sizing",
+        "quality",
+        "added",
+        "review_by",
+        "variants"
+      ]
+    },
+    "ModelFile": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "description": "Hugging Face repository, `owner/name`.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Exact commit, so that a file cannot change under a recorded hash.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/FileRole"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "repo",
+        "revision",
+        "path",
+        "bytes",
+        "sha256"
+      ]
+    },
+    "Quality": {
+      "description": "Backbone's own ordering. Higher is preferred when several models fit.",
+      "type": "object",
+      "properties": {
+        "basis": {
+          "description": "Where the rank comes from. Must say so when it is an editorial judgement.",
+          "type": "string"
+        },
+        "rank": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "rank",
+        "basis"
+      ]
+    },
+    "Sizing": {
+      "description": "Facts needed to work out how much memory a model takes beyond its files, and how to run it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "active_fraction": {
+              "description": "Share of the weights read for each generated token. 1 for ordinary models, less for\nmixture-of-experts models, which use only a few experts at a time.",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "language"
+            },
+            "kv_bytes_per_token": {
+              "description": "One token of 16-bit key-value cache, summed over the layers that keep one.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "max_context_tokens": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "overhead_bytes": {
+              "description": "Working buffers, on top of weights and cache.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "max_context_tokens",
+            "kv_bytes_per_token",
+            "overhead_bytes",
+            "active_fraction"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "guidance": {
+              "description": "Classifier-free guidance scale. Distilled models need 1.",
+              "type": "number",
+              "format": "double"
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "diffusion"
+            },
+            "overhead_bytes": {
+              "description": "Working buffers at the size above.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "steps": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "suits_cpu": {
+              "description": "Whether one image on a CPU is a matter of seconds or a few minutes at most.",
+              "type": "boolean"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "height",
+            "steps",
+            "guidance",
+            "suits_cpu",
+            "overhead_bytes"
+          ]
+        }
+      ]
+    },
+    "Variant": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "A model split into parts lists them in order, under the same role.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelFile"
+          }
+        },
+        "id": {
+          "description": "Unique within the model, for example `q4_k_m`.",
+          "type": "string"
+        },
+        "load_tested": {
+          "description": "Date and machine of a successful load by a Backbone maintainer. `None` means that nobody\nhas run it yet, and users are told so.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "files"
+      ]
+    }
+  }
+}

@@ -1,0 +1,333 @@
+# User guide
+
+The commands were run on Windows 11 (Core Ultra 5 125H, 16 GB of RAM), called the reference laptop below. `start`, `plan`, `doctor`, `run text`, `run image`, `tune` and `agent` were also run in Ubuntu 24.04 under WSL. Paths with forward slashes work in PowerShell, Git Bash and Linux shells.
+
+## Install a package
+
+A package holds the finished program, so you do not need Rust. Get the one for your system from the [releases page](https://github.com/mandarwagh9/backbone/releases), and [check it](#check-a-download) if you like.
+
+On Windows, unpack `backbone-0.1.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
+
+On Linux, unpack `backbone-0.1.0-linux-x64.tar.gz` and run this in its folder:
+
+```sh
+./backbone start
+./backbone install
+```
+
+`install` adds Backbone to your menu and works on both systems. It needs no administrator and does not change PATH. The program goes into `%LOCALAPPDATA%\Programs\Backbone` or `~/.local/lib/backbone`, and on Linux there is also a link in `~/.local/bin`. Running `install` from a newer package replaces the older program.
+
+`uninstall` removes all of that and asks whether the downloaded models should go too. `--keep-models` and `--delete-models` answer that beforehand. Agents that you made always stay.
+
+The package for Linux needs an Intel or AMD processor and Ubuntu 22.04, Debian 12 or a system as new as these (glibc 2.34). Pictures, and NVIDIA cards through CUDA, need Ubuntu 24.04 or Debian 13 (glibc 2.38). On an older system Backbone says so and leaves out what does not run.
+
+There is no package for Macs, and none in winget, Homebrew, apt or other package managers yet. If you find Backbone there, it is not from this project. On a Mac, [build it from source](#try-it-on-a-mac).
+
+### Type the commands
+
+This guide writes `backbone`. Which name works depends on how you installed it:
+
+| | In a terminal |
+|---|---|
+| Built with `cargo install` ([README](../README.md#2-build-backbone)) | `backbone` |
+| Linux, after `install` | `backbone`, or `~/.local/bin/backbone` where that is not found |
+| Windows, after `install` | In PowerShell `& "$env:LOCALAPPDATA\Programs\Backbone\backbone.exe"`. For one window, `Set-Alias backbone "$env:LOCALAPPDATA\Programs\Backbone\backbone.exe"` makes `backbone` work |
+| In the unpacked folder | `./backbone` on Linux, `.\backbone.exe` on Windows |
+
+### Check a download
+
+Every release has a file `SHA256SUMS`. Put it beside the package. On Linux:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+On Windows, compare the output of this with the line in `SHA256SUMS`:
+
+```powershell
+(Get-FileHash backbone-0.1.0-windows-x64.zip).Hash.ToLower()
+```
+
+That shows that the download is complete. Whether GitHub built it from the code in this repository is a second question, which [GitHub's command line](https://cli.github.com) answers:
+
+```sh
+gh attestation verify backbone-0.1.0-linux-x64.tar.gz --repo mandarwagh9/backbone
+```
+
+The files ending in `.cdx.json` list every library inside the program, in the CycloneDX format.
+
+### Build the packages yourself
+
+`python packaging/make.py` builds both into `dist/` on Windows, and `python packaging/make.py linux` builds one on Linux. It needs Python 3.11, [uv](https://docs.astral.sh/uv/) for the one for Linux, and the Windows SDK for the one for Windows.
+
+## Start with one command
+
+```sh
+backbone start
+```
+
+This looks at the computer, shows the recommended models and the download size, and asks once. Then it downloads the two engines and the models that are missing and opens the page for chat and pictures. `--small` takes the two smallest models (1.4 GiB in all), `--yes` skips the question, and `--no-browser` only prints the address. `--tune` measures the fastest settings first.
+
+If Backbone already runs, `start` opens its page and ends. Ctrl+C stops Backbone and takes the models out of memory.
+
+On Linux the engines need `libgomp` and OpenSSL 3. Most systems have them. If one is missing, Backbone names it and the package to install before it downloads any model.
+
+## See what suits your computer
+
+```sh
+backbone
+backbone plan --keep-both-loaded
+backbone plan --json
+```
+
+The first command recommends a text, a vision and an image model. One model usually does both text and vision.
+
+On a small computer the text and image models take turns: starting one means the other is not in memory. `--keep-both-loaded` picks models that fit at the same time, which usually means a weaker image model.
+
+If too little memory is free at that moment, Backbone names smaller models that would start right away.
+
+To see the recommendation for another computer, save its profile there and open it here:
+
+```sh
+backbone doctor --save my-computer.json
+backbone plan --profile my-computer.json
+```
+
+The source code has [18 profiles written by hand](../fixtures/profiles), for example of a computer with four graphics cards.
+
+## Check the hardware report
+
+```sh
+backbone doctor
+```
+
+This lists what each source said about your GPU's memory, which one Backbone used, and why the others were not believed. The saved profile holds no user name, computer name, serial number or path.
+
+## Try everything at once
+
+```sh
+backbone check
+```
+
+This asks first, downloads the two smallest models (1.32 GiB) if they are missing, and tries text, a question about a picture, and making a picture. The results go into `backbone-report.txt` with the hardware report. Nothing is sent. With `--recommended` it uses the models recommended for your computer, which can be large.
+
+## Download models
+
+```sh
+backbone list
+backbone pull qwen3.5-0.8b
+backbone pull sdxs-512:q8_0
+```
+
+`pull` takes `text`, `vision`, `image` or `all` for the recommended models, or a name from `list`. The part after the colon is the version. Higher numbers such as `q8_0` are closer to the original model, larger and slower.
+
+If a download stops, run the same command again. It continues where it stopped. Every file is checked against its published SHA-256 before it is used. Recommendations and downloads leave 1 GiB of the drive free, and recommendations count what you have already downloaded.
+
+## Ask a question
+
+```sh
+backbone run text "What is the capital of Japan?"
+echo "Summarise in five words: the meeting moved from Monday to Thursday." | backbone run text
+backbone run text "Write a haiku about rain." --model qwen3.5-0.8b --max-tokens 100
+```
+
+Without a question, `backbone run text` starts a chat. An empty line ends it.
+
+Backbone uses the best downloaded model that fits in the memory that is free. If that is not the recommended one, it says why. With `--model` it tries the model you name, even when it may not fit or will be slow.
+
+The answer goes to standard output, and everything else to standard error, so answers can be saved with `>`.
+
+Small models make things up. When this guide was tested, the smallest one answered the first question above with "Yokohama". Check anything that matters.
+
+## Make a picture
+
+```sh
+backbone run image "a lighthouse on a cliff at sunset" --output lighthouse.png --seed 7
+```
+
+The name can end in `.png`, `.jpg` or `.webp`. Without `--output` the picture is saved as `backbone-SEED.png` in the current folder. Backbone never overwrites a file. The same prompt and seed give the same picture on the same computer, as long as Backbone and the graphics driver stay the same. The prompt is not stored in the picture.
+
+The time depends on the model. On the reference laptop SDXS 512 takes about 2 seconds, and FLUX.2 klein 4B, which makes far better and larger pictures, takes a little over 3 minutes. Choose one with `--model sdxs-512` or `--model flux.2-klein-4b`.
+
+While it works, Backbone shows the current step. For a model that has not made a picture on your computer yet, there is no estimate until the first step is done. After that Backbone knows how long the whole picture usually takes, from your last five.
+
+## Ask about a picture
+
+```sh
+backbone run vision lighthouse.png
+backbone run vision lighthouse.png "What time of day is it?"
+```
+
+PNG, JPEG, BMP and GIF files work. Large pictures are scaled down.
+
+## Make an agent
+
+An agent is a model with your instructions that can read one folder. It can read plain text, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and OpenDocument text (.odt) files. It cannot change anything, look outside that folder or go online.
+
+```sh
+backbone agent new invoices --folder invoices --describe "Answer questions about our invoices, always in Hindi"
+backbone agent run invoices "What did the electricity cost in October?"
+```
+
+Your sentence stays as you wrote it. The model adds up to three short rules and shows them. Read them, because a small model can get them wrong, and change the agent's file if needed. Without a downloaded model, your sentence is used alone.
+
+You can also start from a ready-made agent. `backbone agent templates` lists them:
+
+```sh
+backbone agent new hindi --template translator
+backbone agent run hindi "Where is the station?"
+```
+
+| Command | What it does |
+|---|---|
+| `agent run NAME` | Without a question, starts a conversation. It remembers the last questions and answers, up to five. `/new` starts afresh, and an empty line ends it |
+| `agent list` | Your agents and the folders they read |
+| `agent show NAME` | The file of an agent and where it is. To remove an agent, delete that file |
+
+- In a small folder the agent reads every file. It first works the answer out by itself, which you do not see, so an answer takes longer than one in a chat. In a larger one it searches and reads the parts it finds, so it can miss something. It says when it had to stop looking.
+- It leaves out hidden files and folders, names that begin with a dot, and links. It reads up to 2,000 files.
+- It cannot read scans without text, files that need a password, documents over 50 MB, plain text over 2 MB, or the older .doc, .xls and .ppt files. It says how many files it could not read.
+- Answers can be wrong. Check anything that matters in the file that the agent names.
+
+## Measure and tune
+
+```sh
+backbone tune qwen3.5-0.8b
+```
+
+This compares the GPU, the CPU and several thread counts, and keeps the fastest for that model. It took 75 to 85 seconds for the smallest model and takes longer for larger ones. Close other programs first. A setting is changed only if it saves at least 5% of the time twice.
+
+On the reference laptop nothing beat the default settings.
+
+A result belongs to the place where the model ran. If the GPU was busy and the model ran on the CPU, tune again when the GPU is free.
+
+## Use Backbone in the browser
+
+```sh
+backbone serve
+```
+
+Then open `http://127.0.0.1:8642/` in a browser on the same computer. The page has chat, questions about pictures, picture making, agents and the list of models. Conversations and pictures are kept in that browser on that computer, and Backbone does not get a copy. A private window forgets them when you close it. The page loads nothing from the internet.
+
+The page also downloads models. Where one is missing it offers the recommended one, and a small one for a first try, each with its size and licence. Backbone does the download, so it goes on when you close the page, but not when you stop Backbone. Several downloads run one after the other. "Stop the download" keeps what has arrived, and the next attempt continues there. When a better language model has arrived, the next question uses it. The list of models has all others too, with the memory that each takes and the speed to expect. It also shows what would fit in other computers. Those are simulated, so their speeds are estimates.
+
+The page can delete a downloaded model. Files that another downloaded model shares stay. A model that is answering is not deleted.
+
+Agents in the page are the same as those of `backbone agent`, in the same files. To choose a folder for one, the page shows the names of your folders, without hidden ones. One agent works at a time, and another one waits for it.
+
+## Use the models from other programs
+
+While `backbone serve` runs, it also answers on `http://127.0.0.1:8642/v1` until you press Ctrl+C. Programs written for the OpenAI API work with this address, for example the Python client:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8642/v1", api_key="unused")
+answer = client.chat.completions.create(
+    model="text",
+    messages=[{"role": "user", "content": "Name three rivers."}],
+)
+print(answer.choices[0].message.content)
+```
+
+To let in only programs that know a key, write the key into a file and start Backbone with `backbone serve --api-key-file FILE`, or put it into the variable `BACKBONE_API_KEY`. Give the same key to the client as `api_key`. The page asks for it each time it is opened, because it does not store the key.
+
+| Address | What it does |
+|---|---|
+| `GET /` | The page for people |
+| `POST /v1/chat/completions` | Text, and questions about pictures sent as `data:` URLs. Streaming, tools and JSON schemas work |
+| `POST /v1/images/generations` | One picture per request, returned as `b64_json`. Also takes `seed` |
+| `GET /v1/models` | The downloaded models |
+| `GET /backbone/status` | What Backbone is doing, with the step and time left of a picture |
+| `GET /backbone/downloads` | The models that the page offers, with sizes and licences |
+| `POST /backbone/downloads` | Downloads a model of the catalog, for example `{"model": "qwen3.5-0.8b"}`. `status` shows the progress |
+| `POST /backbone/downloads/stop` | Stops the download of a model and keeps what has arrived |
+| `GET /backbone/plan` | The recommendation, as from `backbone plan --json` |
+| `GET /backbone/computers`, `GET /backbone/fit?computer=ID` | The memory and speed of all models on this computer (`this`) or a simulated one |
+| `POST /backbone/models/delete` | Deletes a downloaded model, for example `{"model": "qwen3.5-0.8b:q4_k_m"}` |
+| `GET /backbone/agents`, `POST /backbone/agents` | The agents, and making one. `/save`, `/delete`, `/draft` and `/ask` below it do the rest |
+| `GET /backbone/folders?path=PATH` | The names of the folders in a folder |
+
+As `model`, send `text`, `vision` or `image` for the best downloaded one that fits, or a name such as `qwen3.5-0.8b`.
+
+- Models load when they are first needed, so the first answer takes longer. Only one is in memory at a time: a request for a picture takes the language model out, and the next question loads it again.
+- Up to four chats with the same model are answered at the same time. Change this with `--parallel NUMBER`. They share the model's memory for text (`context_tokens` in `status`), so several very long chats at once are slow.
+- Pictures, and chats with another model, wait until the running chats are done. `status` shows how many requests are running and waiting.
+- After 10 minutes without a request the language model leaves memory. Change this with `--keep-loaded MINUTES`.
+- An answer ends after 2,048 tokens unless the request sets `max_tokens`.
+- If a program disconnects, its answer or picture is stopped, with or without streaming.
+- If an answer breaks off, the connection breaks too, so a program can tell it from a complete one. An engine that is stuck for 15 minutes is started again.
+- Messages can hold text and pictures (`text` and `image_url` parts). Other kinds, such as video and audio, are refused.
+
+## Where files are
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Everything | `%LOCALAPPDATA%\Backbone` | `~/.local/share/backbone` | `~/Library/Application Support/Backbone` |
+
+Inside are `models`, `engines`, `agents`, `logs`, `tuning.json` and `image-times.json`. Set the environment variable `BACKBONE_HOME` to use another folder or drive. To remove Backbone's data, delete the folder. Logs hold the engine's messages from the last run.
+
+## Try it on a Mac
+
+Backbone has never run on a real Mac. It runs on one of GitHub's virtual Macs, on the processor only, because their GPU cannot do what the engines need. It needs an Apple chip and macOS 13.3, and macOS 26 for pictures. On an older one it says so and offers chat only.
+
+With [Rust](https://rustup.rs), Apple's command line tools (`xcode-select --install`) and the source code, in its folder:
+
+```sh
+cargo install --locked --path crates/cli
+backbone doctor
+backbone start --small
+```
+
+The chip and the memory in `doctor` should agree with "About This Mac". If something fails, `backbone check` writes a report that you can read before you share it.
+
+## Try it on an NVIDIA card
+
+Backbone has never run on an NVIDIA card, so everything here follows from documentation. It uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
+
+| Card | Driver for text | Driver for pictures, on Windows only |
+|---|---|---|
+| RTX 3000, RTX 4000, L40S, Blackwell (RTX 5000, RTX PRO 6000) | Windows 529, Linux 526 (Blackwell needs 570 anyway) | 529 |
+| RTX 2000, GTX 1600, T4, A100, H100 | Windows 552, Linux 571 | 529 |
+| GTX 1000, V100 | Windows 552, Linux 571 | 529 |
+| GTX 900 | Windows 552, Linux 571 | Vulkan only |
+
+CUDA on Linux also needs glibc 2.38, as in Ubuntu 24.04 and Debian 13. On an older system Backbone uses Vulkan.
+
+On Linux, pictures need Vulkan, because the engine for them has no CUDA build there. Drivers for servers without a screen often leave Vulkan out. Text then runs on the card and pictures on the processor.
+
+The engines with CUDA are large: 0.6 to 0.8 GiB for text and 0.9 GiB for pictures, and up to 2.3 GiB of free space, with 1 GiB more kept free, while one is installed. They hold libraries from NVIDIA with [a licence of their own](https://docs.nvidia.com/cuda/eula/). When a CUDA engine fails, Backbone says so and tries the Vulkan engine once.
+
+```sh
+backbone doctor
+backbone check
+```
+
+`check` tries the small models with both engines and writes a report with the speeds. You can read it before you share it. To leave CUDA out, set the environment variable `BACKBONE_NO_CUDA` to `1`.
+
+## When something goes wrong
+
+| Message or problem | What to do |
+|---|---|
+| "is not downloaded" | Run the `backbone pull` command it shows, or download the model in the page |
+| "is the smallest downloaded model, but it needs about ..." | Close other programs, or pull a smaller model from `backbone list` |
+| "The engine cannot use ..., so the model runs on the CPU" | Update the graphics driver. `backbone doctor` shows what was found |
+| "is not used yet, because its driver does not offer Vulkan" | Install a graphics driver with Vulkan from the maker of the card. Until then Backbone uses what else is there |
+| "its driver ... is too old for the engines" | Install a newer NVIDIA driver, from the number in the message on |
+| "The CUDA engine cannot use ..." or "Trying again with the Vulkan engine" | The model runs with the other engine. A newer NVIDIA driver may help. `BACKBONE_NO_CUDA=1` goes straight to the other engine |
+| "will be slow" | The model runs, but a smaller one from `backbone list` answers faster |
+| "the model did not load" | The engine's last messages follow. Too little free memory is a common cause |
+| "a system file is missing" | Install the Microsoft Visual C++ runtime from the address in the message |
+| "download stopped" | Run the same command again |
+| "does not match its published SHA-256" | Run it again. If it repeats, something is changing the download on the way |
+| "Backbone is running. Close its window first" | `install` and `uninstall` need the old one to be closed |
+| "port 8642 is not available" | `backbone serve` is already running, or another program uses the port. Choose another with `--port` |
+| The first answer on a GPU is slow | Normal. The driver prepares the GPU once, and later answers are faster |
+
+## Security
+
+While a language model runs, it listens on `127.0.0.1` only, and needs a random key that changes on every start. When Backbone ends, or is killed, the engine ends too.
+
+`backbone serve` also listens on `127.0.0.1` only. It has no password, so every program and every user on your computer can use it while it runs. It refuses requests from all web pages except its own, and it does not fetch anything from links.
+
+While a picture is being made, its prompt is visible to other programs you run, in the list of running processes.

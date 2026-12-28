@@ -1,0 +1,28 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "simulated",
+    "note": "Sizes follow the published specification. Never run on this hardware."
+  },
+  "os": {
+    "family": "windows",
+    "version": null,
+    "arch": "x86_64"
+  },
+  "cpu": {
+    "name": "Generic 8-core CPU",
+    "physical_cores": 8,
+    "logical_cores": 16,
+    "performance_cores": null,
+    "features": [
+      "avx2",
+      "fma",
+      "f16c"
+    ]
+  },
+  "ram": {
+    "total_bytes": 16642998272
+  },
+  "devices": [],
+  "warnings": []
+}

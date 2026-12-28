@@ -1,0 +1,8 @@
+budget    7.15 GiB: 7.2 GiB of the 15.7 GiB that the GPU shares with the system, with room kept for the driver and other programs
+loaded    TakeTurns, 8.24 GiB to download
+text      qwen3.5-4b q4_k_m on gpu0, 5.39 GiB, context 32768
+          passed over qwen3.5-4b q6_k: would write only about 7 tokens per second (estimate)
+vision    qwen3.5-4b q4_k_m on gpu0, 5.39 GiB, context 32768
+image     flux.2-klein-4b q4_k_m on gpu0, 5.25 GiB
+          passed over flux.2-klein-4b q8_0: needs about 8.5 GiB
+note      The language and image models take turns in memory, so switching between them means waiting for a reload. SDXS 512 is less capable but could stay loaded beside Qwen3.5 4B.

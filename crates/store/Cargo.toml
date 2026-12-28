@@ -1,0 +1,17 @@
+[package]
+name = "backbone-store"
+description = "Downloads model files, resumes them and checks them"
+license = "PolyForm-Noncommercial-1.0.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+backbone-schemas.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

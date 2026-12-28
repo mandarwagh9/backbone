@@ -1,0 +1,26 @@
+// The icon, and what Windows shows in the properties of the program. make.py sets the version.
+#include <winver.h>
+1 ICON "backbone.ico"
+1 VERSIONINFO
+FILEVERSION NUMBERS
+PRODUCTVERSION NUMBERS
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Backbone"
+      VALUE "ProductName", "Backbone"
+      VALUE "OriginalFilename", "backbone.exe"
+      VALUE "FileVersion", VERSION
+      VALUE "ProductVersion", VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

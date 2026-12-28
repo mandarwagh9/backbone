@@ -1,0 +1,52 @@
+/* Text in Markdown, from markdown-view.mjs. Lines of text are at most about 70 letters long. Code and
+   tables may be wider. */
+.prose { --measure: 35rem; }
+.prose > * { margin-block: calc(3 * var(--s)); }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+.prose p, .prose li, .prose blockquote { max-width: var(--measure); }
+.prose p { white-space: pre-line; hanging-punctuation: first; }
+.prose .h1, .prose .h2, .prose .h3, .prose .h4 { font-weight: 700; line-height: 1.25; text-wrap: balance; margin-top: calc(6 * var(--s)); margin-bottom: calc(2 * var(--s)); }
+.prose .h1, .prose .h2 { font-size: var(--large); }
+.prose > :is(.h1, .h2, .h3, .h4):first-child { margin-top: 0; }
+
+.prose ul, .prose ol { padding-left: calc(6 * var(--s)); }
+.prose li + li { margin-top: calc(2 * var(--s)); }
+.prose .tight > li + li { margin-top: var(--s); }
+.prose li > * { margin-block: calc(2 * var(--s)); }
+.prose li > :first-child { margin-top: 0; }
+.prose li > :last-child { margin-bottom: 0; }
+.prose .tight > li > * { margin-block: var(--s); }
+.prose .tight > li > :first-child { margin-top: 0; }
+.prose .tight > li > :last-child { margin-bottom: 0; }
+.prose li::marker { font-variant-numeric: tabular-nums; }
+
+/* Set in, as in a book. A line at its side would only repeat that. */
+.prose blockquote { margin-inline: calc(6 * var(--s)) 0; font-style: italic; }
+.prose blockquote > :first-child { margin-top: 0; }
+.prose blockquote > :last-child { margin-bottom: 0; }
+.prose hr { max-width: var(--measure); margin-block: calc(6 * var(--s)); border: 0; border-top: 1px solid var(--quiet); }
+.prose .address { color: var(--quiet); }
+.prose .math { font-family: var(--mono); font-size: 0.9375em; }
+.prose pre.math { white-space: pre-wrap; background: none; padding: 0; }
+
+/* The field reaches out a little, so that the code starts where the text does. */
+.prose .code { background: var(--mine); direction: ltr; text-align: left; }
+.prose > .code { margin-inline: calc(-3 * var(--s)); }
+.prose .code .bar { display: flex; flex-wrap: wrap; align-items: center; padding: var(--s) var(--s) 0 calc(3 * var(--s)); }
+.prose .code .bar span { margin-right: auto; }
+.prose .code pre { margin: 0; padding: var(--s) calc(3 * var(--s)) calc(3 * var(--s)); tab-size: 4; }
+.prose .code pre:focus-visible, .prose .wide:focus-visible { outline-offset: -3px; }
+.prose .code pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose .code button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; }
+.prose .code .word { font-weight: 700; }
+.prose .code .comment { color: var(--quiet); }
+.prose .code .string { font-style: italic; }
+
+.prose .wide { overflow-x: auto; overflow-wrap: normal; }
+.prose th { vertical-align: bottom; border-bottom: 1px solid var(--ink); }
+.prose th, .prose td { padding: calc(1.5 * var(--s)) calc(5 * var(--s)) calc(1.5 * var(--s)) 0; }
+.prose th:last-child, .prose td:last-child { padding-right: 0; }
+.prose td { max-width: 26rem; }
+.prose .right { text-align: right; }
+.prose .center { text-align: center; }

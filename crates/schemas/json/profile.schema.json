@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile",
+  "type": "object",
+  "properties": {
+    "cpu": {
+      "$ref": "#/$defs/Cpu"
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Device"
+      }
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin"
+    },
+    "os": {
+      "$ref": "#/$defs/Os"
+    },
+    "ram": {
+      "$ref": "#/$defs/Ram"
+    },
+    "schema": {
+      "type": "string"
+    },
+    "warnings": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Warning"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "origin",
+    "os",
+    "cpu",
+    "ram",
+    "devices"
+  ],
+  "$defs": {
+    "Cpu": {
+      "type": "object",
+      "properties": {
+        "features": {
+          "description": "Instruction sets that matter for inference, such as `avx2`.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "logical_cores": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "performance_cores": {
+          "description": "Physical cores of the fastest type, on CPUs that mix core types. `None` when all cores are\nalike or the system does not say.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "physical_cores": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "logical_cores"
+      ]
+    },
+    "Cuda": {
+      "type": "object",
+      "properties": {
+        "bus": {
+          "description": "Where the card sits, such as `0000:01:00.0`. Equal cards are told apart by it.",
+          "type": "string"
+        },
+        "driver": {
+          "description": "In NVIDIA's own numbers, such as `580.95.05`. Windows has other numbers for the same driver.",
+          "type": "string"
+        },
+        "generation": {
+          "description": "NVIDIA's \"compute capability\", the generation of the chip. Blackwell is `12.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "driver",
+        "generation",
+        "bus"
+      ]
+    },
+    "Device": {
+      "type": "object",
+      "properties": {
+        "apis": {
+          "description": "Compute interfaces that answered for this device, such as `vulkan` or `cuda`. An entry\nhere does not prove that an engine can run a model on it.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "cuda": {
+          "description": "For NVIDIA cards whose driver answered. It decides which engine can use the card.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cuda"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "driver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable within one profile, for example `gpu0`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DeviceKind"
+        },
+        "memory": {
+          "$ref": "#/$defs/DeviceMemory"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pci": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PciId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vendor": {
+          "$ref": "#/$defs/Vendor"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "vendor",
+        "kind",
+        "memory"
+      ]
+    },
+    "DeviceKind": {
+      "oneOf": [
+        {
+          "description": "Uses system RAM.",
+          "type": "string",
+          "const": "integrated"
+        },
+        {
+          "description": "Has its own memory.",
+          "type": "string",
+          "const": "discrete"
+        }
+      ]
+    },
+    "DeviceMemory": {
+      "type": "object",
+      "properties": {
+        "basis": {
+          "description": "Which observation `usable_bytes` came from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observations": {
+          "description": "Every reading, including the ones that were not believed.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Observation"
+          }
+        },
+        "set_aside_bytes": {
+          "description": "Integrated GPUs only: the part of `usable_bytes` that firmware set aside for the GPU. The\nsystem does not count it in [`Ram::total_bytes`].",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "shared_with_ram": {
+          "type": "boolean"
+        },
+        "usable_bytes": {
+          "description": "The figure the probe settled on, before any safety reserve. `None` means that no source\ncould be believed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "shared_with_ram",
+        "observations"
+      ]
+    },
+    "Observation": {
+      "description": "One source's answer to \"how much memory does this device have?\"",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "note": {
+          "description": "Why the reading was or was not believed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "For example `vulkan.heap` or `wmi.adapter_ram`.",
+          "type": "string"
+        },
+        "trust": {
+          "$ref": "#/$defs/Trust"
+        }
+      },
+      "required": [
+        "source",
+        "bytes",
+        "trust"
+      ]
+    },
+    "Origin": {
+      "description": "Whether a profile was read from a machine or written by hand.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "detected"
+            },
+            "probe_version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "probe_version"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simulated"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "note"
+          ]
+        }
+      ]
+    },
+    "Os": {
+      "type": "object",
+      "properties": {
+        "arch": {
+          "description": "Rust architecture name, for example `x86_64`.",
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/OsFamily"
+        },
+        "glibc": {
+          "description": "On Linux the version of the C library, for example `2.39`. Programs built for a newer one do not\nstart.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "Version string from the system, for example `10.0.26300`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "family",
+        "arch"
+      ]
+    },
+    "OsFamily": {
+      "type": "string",
+      "enum": [
+        "windows",
+        "linux",
+        "macos",
+        "other"
+      ]
+    },
+    "PciId": {
+      "type": "object",
+      "properties": {
+        "device": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "vendor": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "vendor",
+        "device"
+      ]
+    },
+    "Ram": {
+      "type": "object",
+      "properties": {
+        "total_bytes": {
+          "description": "RAM the operating system can use, which is a little less than what is installed. Inside a\ncontainer with a memory limit, it is that limit.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total_bytes"
+      ]
+    },
+    "Trust": {
+      "oneOf": [
+        {
+          "description": "A direct reading that can be used for sizing.",
+          "type": "string",
+          "const": "trusted"
+        },
+        {
+          "description": "Useful for spotting a conflict. Never used for sizing while a trusted reading exists.",
+          "type": "string",
+          "const": "cross_check"
+        },
+        {
+          "description": "Known to be wrong or meaningless for this device.",
+          "type": "string",
+          "const": "rejected"
+        }
+      ]
+    },
+    "Vendor": {
+      "type": "string",
+      "enum": [
+        "nvidia",
+        "amd",
+        "intel",
+        "apple",
+        "qualcomm",
+        "other"
+      ]
+    },
+    "Warning": {
+      "description": "Something the user or a maintainer should know about the detection.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "Stable identifier, for example `memory_sources_disagree`.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

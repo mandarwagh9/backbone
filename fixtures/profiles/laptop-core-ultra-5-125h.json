@@ -1,0 +1,72 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "detected",
+    "probe_version": "0.1.0"
+  },
+  "os": {
+    "family": "windows",
+    "version": "10.0.26300",
+    "arch": "x86_64"
+  },
+  "cpu": {
+    "name": "Intel(R) Core(TM) Ultra 5 125H",
+    "physical_cores": 14,
+    "logical_cores": 18,
+    "performance_cores": 4,
+    "features": [
+      "sse4.2",
+      "avx",
+      "avx2",
+      "fma",
+      "f16c",
+      "avxvnni"
+    ]
+  },
+  "ram": {
+    "total_bytes": 16766066688
+  },
+  "devices": [
+    {
+      "id": "gpu0",
+      "name": "Intel(R) Arc(TM) Graphics",
+      "vendor": "intel",
+      "kind": "integrated",
+      "pci": {
+        "vendor": 32902,
+        "device": 32085
+      },
+      "driver": "32.0.101.8801",
+      "memory": {
+        "shared_with_ram": true,
+        "usable_bytes": 9556658012,
+        "set_aside_bytes": 134217728,
+        "basis": "vulkan.heap",
+        "observations": [
+          {
+            "source": "vulkan.heap",
+            "bytes": 9556658012,
+            "trust": "trusted",
+            "note": null
+          },
+          {
+            "source": "dxgi.dedicated_plus_shared",
+            "bytes": 9690875740,
+            "trust": "trusted",
+            "note": "the part set aside for the GPU plus the RAM it may borrow"
+          },
+          {
+            "source": "registry.memory_size",
+            "bytes": 2147479552,
+            "trust": "rejected",
+            "note": "32-bit value that cannot hold 4 GB or more. Windows WMI repeats it as AdapterRAM."
+          }
+        ]
+      },
+      "apis": [
+        "vulkan"
+      ]
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,63 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "simulated",
+    "note": "Sizes follow the published specification. Never run on this hardware."
+  },
+  "os": {
+    "family": "windows",
+    "version": null,
+    "arch": "x86_64"
+  },
+  "cpu": {
+    "name": "Generic 8-core CPU",
+    "physical_cores": 8,
+    "logical_cores": 16,
+    "performance_cores": null,
+    "features": [
+      "avx2",
+      "fma",
+      "f16c"
+    ]
+  },
+  "ram": {
+    "total_bytes": 34144990003
+  },
+  "devices": [
+    {
+      "id": "gpu0",
+      "name": "NVIDIA GeForce RTX 4060",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "pci": {
+        "vendor": 4318,
+        "device": 10370
+      },
+      "driver": null,
+      "memory": {
+        "shared_with_ram": false,
+        "usable_bytes": 8585740288,
+        "set_aside_bytes": 0,
+        "basis": "nvidia_smi.total",
+        "observations": [
+          {
+            "source": "nvidia_smi.total",
+            "bytes": 8585740288,
+            "trust": "trusted",
+            "note": null
+          }
+        ]
+      },
+      "apis": [
+        "vulkan",
+        "cuda"
+      ],
+      "cuda": {
+        "driver": "581.29",
+        "generation": "8.9",
+        "bus": "0000:01:00.0"
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,191 @@
+/* Models. Every rule starts with #view-models. */
+#view-models { container: models / inline-size; max-width: 100rem; }
+#view-models h3 { font-size: var(--large); }
+#view-models .simulated { font-weight: 400; }
+#view-models .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(6 * var(--s)); }
+#view-models .state { margin: 0; }
+
+/* The computers, all at one scale. */
+#view-models .strip { display: flex; gap: calc(4 * var(--s)); min-height: 9.75rem; margin-top: calc(2 * var(--s)); }
+#view-models fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#view-models fieldset:last-child:not(:first-child) { flex: 1; }
+#view-models legend { padding: 0; font-size: var(--small); color: var(--quiet); }
+#view-models .line { position: relative; display: flex; align-items: stretch; padding: 5px; margin: -2px -5px 0; }
+#view-models fieldset:last-child .line { overflow-x: auto; }
+#view-models .line label {
+  display: flex; flex-direction: column; position: relative; flex: 1 0 min-content; min-width: 2.25rem; margin: 0;
+  padding: 0 0.1875rem var(--s); font-size: var(--small); font-weight: 400; line-height: 1.2; cursor: pointer; border: 1px solid transparent;
+}
+#view-models .shape { display: flex; align-items: flex-end; height: 4.75rem; }
+/* As narrow as its longest word. */
+#view-models .short { width: 100%; min-width: min-content; min-height: 3.2rem; margin-top: calc(2 * var(--s)); overflow-wrap: normal; }
+#view-models .line .long { min-width: 6rem; }
+#view-models .line label:hover { border-color: var(--quiet); }
+#view-models .line label:has(:checked) { border-color: var(--ink); outline: 1px solid var(--ink); font-weight: 700; }
+#view-models .line label:has(:focus-visible) { outline: 3px solid var(--ink); }
+
+#view-models .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(2 * var(--s)) calc(6 * var(--s)); margin: calc(3 * var(--s)) 0; }
+#view-models .about-computer { flex: 1 1 24rem; }
+#view-models .about-computer p { margin: var(--s) 0 0; }
+#view-models .against { display: flex; align-items: center; gap: calc(2 * var(--s)); }
+#view-models .against label { margin: 0; font-weight: 400; white-space: nowrap; }
+#view-models .against select { width: 14rem; }
+
+/* The load table. */
+#view-models .load { display: grid; grid-template-columns: minmax(0, 1fr) clamp(15rem, 27cqi, 26rem); gap: calc(6 * var(--s)); }
+#view-models .axis { margin: 0 0 var(--s); font-size: var(--small); color: var(--quiet); }
+/* Room for the frame of a cell at the edge. */
+#view-models .scroll { overflow-x: auto; padding: 5px; margin: -5px; }
+#view-models .scroll table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--small); }
+#view-models .scroll th { padding: 0; border: 0; font-weight: 400; color: var(--quiet); text-align: center; vertical-align: top; line-height: 1.5; }
+#view-models .scroll th:first-child { position: sticky; left: 0; z-index: 2; width: 3rem; text-align: left; background: var(--paper); }
+#view-models .scroll th:first-child::before { content: ""; position: absolute; inset: 0 100% 0 -5px; background: var(--paper); }
+#view-models .scroll tbody th { vertical-align: middle; }
+#view-models .scroll th.on { font-weight: 700; color: var(--ink); }
+#view-models .scroll thead th, #view-models .scroll tfoot tr:first-child > * { padding-top: var(--s); }
+#view-models .scroll tfoot .first { border-left: 2px solid transparent; }
+#view-models .scroll tfoot th span { display: block; }
+#view-models .scroll tfoot tr:nth-child(n + 2) th span { border-top: 1px solid var(--line); overflow-wrap: normal; }
+#view-models .scroll td {
+  --edge-ink: var(--ink);
+  position: relative; height: 2.5rem; padding: 0; border: 0; text-align: center; vertical-align: middle; cursor: pointer;
+  background-clip: padding-box; scroll-margin: var(--bar) 1rem 0 4rem;
+}
+#view-models .scroll td.first { border-left: 2px solid transparent; }
+#view-models .scroll td.fits { color: var(--paper); background-color: var(--ink); --edge-ink: var(--paper); }
+#view-models .scroll td.day { color: var(--on-day); background-color: var(--day); --edge-ink: var(--on-day); font-weight: 700; }
+
+/* Too slow is the outline alone. */
+#view-models .scroll td::before { content: ""; position: absolute; inset: 0; border: 0 solid var(--ink); pointer-events: none; }
+#view-models .scroll td.edge-t::before { border-top-width: 1px; }
+#view-models .scroll td.edge-r::before { border-right-width: 1px; }
+#view-models .scroll td.edge-b::before { border-bottom-width: 1px; }
+#view-models .scroll td.edge-l::before { border-left-width: 1px; }
+/* The limit of the computer that it is compared with. */
+#view-models .scroll td::after { content: ""; position: absolute; inset: 0; border: 0 solid var(--edge-ink); pointer-events: none; }
+#view-models .scroll td.other-t::after { border-top-width: 3px; }
+#view-models .scroll td.other-r::after { border-right-width: 3px; }
+#view-models .scroll td.other-b::after { border-bottom-width: 3px; }
+#view-models .scroll td.other-l::after { border-left-width: 3px; }
+
+#view-models .scroll td.seen { outline: 2px solid var(--edge-ink); outline-offset: -3px; }
+/* With the keyboard on it, a frame in both colours, which is seen on every cell. */
+#view-models .scroll td:focus-visible { z-index: 1; outline: 3px solid var(--ink); outline-offset: 2px; }
+#view-models .scroll td:focus-visible::after { inset: -2px; border: 2px solid var(--paper); }
+#view-models .grows td { transition: background-color 180ms linear, color 180ms linear; transition-delay: calc(var(--i) * 12ms); }
+
+#view-models .legend { display: flex; flex-wrap: wrap; gap: 0 calc(4 * var(--s)); margin: calc(3 * var(--s)) 0 0; font-size: var(--small); }
+#view-models .legend i { display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: calc(1.5 * var(--s)); vertical-align: -0.125rem; border: 1px solid var(--ink); }
+#view-models .legend i.fits { background: var(--ink); }
+#view-models .legend i.day { background: var(--day); border-color: var(--day); }
+#view-models .legend i.other { height: 0; border-width: 3px 0 0; vertical-align: 0.2rem; }
+
+/* Where the numbers come from. */
+#view-models .origin { margin-top: calc(2 * var(--s)); }
+#view-models summary { list-style: none; min-height: 1.75rem; font-size: var(--small); font-variant-numeric: tabular-nums; cursor: pointer; }
+#view-models summary::-webkit-details-marker { display: none; }
+#view-models .why { margin-left: calc(2 * var(--s)); text-decoration: underline; }
+#view-models .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: calc(4 * var(--s)) calc(8 * var(--s)); padding-top: calc(3 * var(--s)); font-size: var(--small); }
+#view-models .sums h4:not(:first-child) { margin-top: calc(4 * var(--s)); }
+#view-models .sums p { margin: var(--s) 0 0; }
+#view-models .sums table { margin-top: var(--s); }
+#view-models .sums td { padding: 0 calc(2 * var(--s)) 0 0; border: 0; }
+#view-models .sums td:nth-child(2) { text-align: right; }
+#view-models .sums .end td { border-top: 1px solid var(--ink); font-weight: 700; }
+
+/* The computer with the cell in it. Light blue when it is the recommended one. */
+/* It stays in sight while one reads the numbers beside it. */
+#view-models .panel { position: sticky; top: calc(4 * var(--s)); align-self: start; min-height: 28.25rem; padding: calc(4 * var(--s)); color: var(--ink); background: var(--mine); }
+#view-models .panel.day { background: var(--day); }
+#view-models .stage { --tall: 9.5; display: flex; align-items: flex-end; gap: calc(6 * var(--s)); height: 9.75rem; }
+#view-models .panel figure { margin: 0; }
+#view-models .panel figcaption { font-size: var(--small); line-height: 1.2; }
+#view-models .panel figcaption:empty { display: none; }
+#view-models .two .stage { --tall: 9.5; height: 12.25rem; }
+#view-models .two figcaption { min-width: 5rem; min-height: 2.1rem; margin-top: var(--s); }
+#view-models .words { margin-top: calc(4 * var(--s)); }
+#view-models .words p { margin: 0; }
+#view-models .words .with { font-size: var(--small); }
+#view-models .amounts { margin: calc(2 * var(--s)) 0; padding: 0; list-style: none; }
+#view-models .amounts li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: calc(2 * var(--s)); font-variant-numeric: tabular-nums; }
+#view-models .words .verdict + .verdict, #view-models .two .verdict { margin-top: calc(2 * var(--s)); }
+#view-models .panel .act { margin-top: calc(3 * var(--s)); }
+#view-models .panel .act button:only-child { width: 100%; }
+
+/* What can be done with a file. */
+#view-models .act p { margin: 0 0 var(--s); }
+/* On the light blue the empty part of the bar would be black too. */
+#view-models .day progress { --line: transparent; border: 1px solid var(--ink); }
+#view-models .act .ready { font-weight: 700; }
+#view-models [aria-disabled="true"] { opacity: 0.55; cursor: default; }
+
+#view-models .part { margin-top: calc(12 * var(--s)); }
+
+/* The recommendations. */
+#view-models .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: calc(8 * var(--s)) calc(12 * var(--s)); margin-top: calc(3 * var(--s)); }
+#view-models .picks article { min-width: 0; }
+#view-models .picks h3 { font-size: var(--body); }
+#view-models .picks article > p { margin: 0; }
+#view-models .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: calc(6 * var(--s)) calc(12 * var(--s)); margin-top: calc(4 * var(--s)); }
+#view-models .pick { max-width: 38rem; }
+#view-models .pick h4 { font-weight: 400; font-size: var(--small); color: var(--quiet); }
+#view-models .pick p { margin: var(--s) 0; }
+#view-models .pick .large { margin: 0; font-size: var(--large); font-weight: 700; }
+#view-models .pick .act { margin-top: calc(3 * var(--s)); }
+#view-models .pick progress { max-width: 20rem; margin-bottom: var(--s); }
+#view-models .notes { max-width: 60rem; margin: calc(4 * var(--s)) 0 0; padding-left: calc(4 * var(--s)); font-size: var(--small); }
+
+/* All models. */
+#view-models .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(2 * var(--s)) calc(6 * var(--s)); margin-top: calc(3 * var(--s)); }
+#view-models .top p, #view-models .queue { margin: 0; }
+#view-models .queue { min-height: 1.5rem; margin-top: calc(2 * var(--s)); font-size: var(--small); color: var(--quiet); }
+#view-models .filters { display: flex; }
+#view-models .filters button + button { margin-left: -1px; }
+#view-models .filters [aria-pressed="true"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+#view-models .models, #view-models .files { margin: 0; padding: 0; list-style: none; }
+#view-models .model { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3.4fr); gap: calc(2 * var(--s)) calc(8 * var(--s)); padding: calc(3 * var(--s)) 0; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--bar) + 1rem); }
+#view-models .about p { margin: 0; font-size: var(--small); }
+#view-models .headings, #view-models .files li { display: grid; grid-template-columns: 4rem 5rem minmax(0, 1.25fr) minmax(0, 1fr) 11.5rem; gap: 0 calc(4 * var(--s)); font-size: var(--small); }
+#view-models .headings { margin: calc(4 * var(--s)) 0 var(--s) calc((100% - 8 * var(--s)) / 4.4 + 8 * var(--s)); color: var(--quiet); }
+#view-models .files li { align-items: center; min-height: 2.5rem; font-variant-numeric: tabular-nums; }
+#view-models .files .label { font-weight: 700; }
+#view-models .files li { position: relative; }
+#view-models .files .more { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#view-models .files .act { padding: var(--s) 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 calc(3 * var(--s)); }
+#view-models .files .act p { margin: 0; }
+#view-models .files .act progress { flex: 1 0 100%; margin-bottom: var(--s); }
+#view-models .files .act button { min-height: 1.75rem; font-size: var(--small); }
+#view-models .files .opened, #view-models .model.opened > .about { outline: 2px solid var(--ink); outline-offset: 4px; }
+#view-models .files li:focus { outline-width: 3px; }
+
+@container models (width >= 80rem) {
+  #view-models .stage { --tall: 12.5; height: 12.75rem; }
+  #view-models .panel { min-height: 27.5rem; }
+}
+@container models (width < 56rem) {
+  #view-models .load { grid-template-columns: minmax(0, 1fr); }
+  #view-models .scroll table { min-width: 52.5rem; }
+  #view-models .scroll td { height: 2.75rem; }
+  #view-models .amounts li { grid-template-columns: 4.25rem minmax(0, 1fr); }
+  #view-models .panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0 calc(4 * var(--s)); grid-template-rows: auto 1fr; position: static; min-height: 18.5rem; }
+  #view-models .stage { grid-row: 1 / 3; }
+  #view-models .words { margin: 0; }
+  #view-models .panel .act { grid-column: 2; align-self: start; }
+  #view-models .model { grid-template-columns: minmax(0, 1fr); }
+  #view-models .headings { margin-left: 0; }
+}
+@container models (width < 40rem) {
+  #view-models .against, #view-models .against select { width: 100%; }
+  #view-models .headings { display: none; }
+  #view-models .files .more { position: static; width: auto; height: auto; margin: 0; clip-path: none; white-space: normal; }
+  #view-models .files li { grid-template-columns: 4.5rem minmax(0, 1fr); align-items: baseline; padding: calc(2 * var(--s)) 0; }
+  #view-models .files li > :nth-child(n + 3) { grid-column: 2; }
+  #view-models .files .act { margin-top: var(--s); }
+  #view-models .panel.two { grid-template-columns: minmax(0, 1fr); }
+  #view-models .two .stage { grid-row: 1; }
+  #view-models .two .words { margin-top: calc(2 * var(--s)); }
+}
+@media (pointer: coarse) {
+  #view-models .files .act button, #view-models .filters button, #view-models summary, #view-models .against select { min-height: 2.75rem; }
+  #view-models .line label { min-width: 2.75rem; }
+}

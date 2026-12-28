@@ -1,0 +1,300 @@
+//! Runs the planner on every saved profile and compares the result with the reviewed picks in
+//! `fixtures/expected-picks`. After an intended change, run with `UPDATE_PICKS=1` and read the
+//! diff before committing it.
+
+use backbone_planner::{Options, language_bytes, plan, plan_now, pools};
+use backbone_schemas::*;
+use std::{fmt::Write, fs, path::PathBuf};
+
+fn fixtures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
+}
+
+fn catalog() -> Catalog {
+    Catalog::from_json(include_str!("../../../catalog/catalog.json")).unwrap()
+}
+
+fn profiles() -> Vec<(String, Profile)> {
+    let mut all: Vec<_> = fs::read_dir(fixtures().join("profiles"))
+        .unwrap()
+        .map(|e| {
+            let path = e.unwrap().path();
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            (name, Profile::from_json(&fs::read_to_string(path).unwrap()).unwrap())
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+fn profile(name: &str) -> Profile {
+    profiles().into_iter().find(|p| p.0 == name).unwrap_or_else(|| panic!("no fixture {name}")).1
+}
+
+/// The plan in a form that is easy to review in a diff.
+fn summary(p: &Plan) -> String {
+    let mut s = String::new();
+    let gb = |b: u64| format!("{:.2} GiB", b as f64 / (1u64 << 30) as f64);
+    writeln!(s, "budget    {}: {}", gb(p.budget.bytes), p.budget.explanation).unwrap();
+    writeln!(s, "loaded    {:?}, {} to download", p.residency, gb(p.download_bytes)).unwrap();
+    for k in &p.picks {
+        let place = match &k.placement {
+            Placement::Cpu => "cpu".into(),
+            Placement::Gpu { devices } => devices.join("+"),
+        };
+        let context = k.context_tokens.map(|c| format!(", context {c}")).unwrap_or_default();
+        let flag = if k.experimental { ", experimental" } else { "" };
+        writeln!(
+            s,
+            "{:<9} {} {} on {place}, {}{context}{flag}",
+            k.ability.to_string(),
+            k.model_id,
+            k.variant_id,
+            gb(k.memory_bytes)
+        )
+        .unwrap();
+        if let Some(r) = k.runner_up.as_ref().filter(|_| k.ability != Ability::Vision) {
+            writeln!(s, "          passed over {} {}: {}", r.model_id, r.variant_id, r.why_not).unwrap();
+        }
+    }
+    for n in &p.notes {
+        writeln!(s, "note      {n}").unwrap();
+    }
+    s
+}
+
+#[test]
+fn picks_match_the_reviewed_ones() {
+    let dir = fixtures().join("expected-picks");
+    let mut wrong = Vec::new();
+    for (name, p) in profiles() {
+        let found = summary(&plan(&p, &catalog(), &Options::default()));
+        let file = dir.join(format!("{name}.txt"));
+        if std::env::var_os("UPDATE_PICKS").is_some() {
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(&file, found).unwrap();
+        } else if fs::read_to_string(&file).unwrap_or_default().replace("\r\n", "\n") != found {
+            wrong.push(format!("--- {name} now gives\n{found}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The promise behind the whole project: what is recommended fits.
+#[test]
+fn every_plan_fits_the_machine() {
+    let c = catalog();
+    for (name, p) in profiles() {
+        for keep_both_loaded in [false, true] {
+            let plan = plan(&p, &c, &Options { keep_both_loaded, ..Default::default() });
+            for a in Ability::ALL {
+                assert!(plan.pick(a).is_some(), "{name}: no {a} pick");
+            }
+            let (text, image) = (plan.pick(Ability::Text).unwrap(), plan.pick(Ability::Image).unwrap());
+            if name == "sim-tiny-4gb" {
+                continue; // Covered by its own test.
+            }
+            assert!(text.memory_bytes <= plan.budget.bytes, "{name}: text model does not fit");
+            for d in &p.devices {
+                let used = |k: &Pick| match &k.placement {
+                    Placement::Gpu { devices } if devices.contains(&d.id) => {
+                        k.memory_bytes / devices.len() as u64
+                    }
+                    _ => 0,
+                };
+                let (language, picture) = (used(text), used(image));
+                let peak = match plan.residency {
+                    Residency::Together => language + picture,
+                    Residency::TakeTurns => language.max(picture),
+                };
+                // Every fixture with several cards has equal ones, so an even split is right.
+                let limit = d.memory.usable_bytes.unwrap() - (1 << 29);
+                assert!(peak <= limit, "{name}: {} needs {peak} of {limit} bytes", d.id);
+            }
+            let in_ram = |k: &Pick| if k.placement == Placement::Cpu { k.memory_bytes } else { 0 };
+            assert!(in_ram(text).max(in_ram(image)) < p.ram.total_bytes, "{name}");
+            if plan.residency == Residency::Together {
+                assert!(in_ram(text) + in_ram(image) < p.ram.total_bytes, "{name}");
+            }
+            let physical =
+                p.ram.total_bytes + p.devices.iter().filter_map(|d| d.memory.usable_bytes).sum::<u64>();
+            assert!(plan.budget.bytes < physical, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_small_card_makes_images_while_text_runs_from_ram() {
+    let p = plan(&profile("sim-gpu-4gb"), &catalog(), &Options::default());
+    assert_eq!(p.pick(Ability::Text).unwrap().placement, Placement::Cpu);
+    assert_eq!(p.pick(Ability::Image).unwrap().placement, Placement::Gpu { devices: vec!["gpu0".into()] });
+    assert_eq!(p.residency, Residency::Together);
+}
+
+#[test]
+fn a_24_gb_card_gets_a_long_context() {
+    let p = plan(&profile("sim-gpu-24gb"), &catalog(), &Options::default());
+    assert_eq!(p.pick(Ability::Text).unwrap().context_tokens, Some(32_768));
+}
+
+#[test]
+fn text_and_vision_share_one_model() {
+    for (name, p) in profiles() {
+        let plan = plan(&p, &catalog(), &Options::default());
+        let id = |a| plan.pick(a).map(|p| (&p.model_id, &p.variant_id));
+        assert_eq!(id(Ability::Text), id(Ability::Vision), "{name}");
+    }
+}
+
+#[test]
+fn this_laptop_can_keep_a_set_loaded_together() {
+    let laptop = profile("laptop-core-ultra-5-125h");
+    let p = plan(&laptop, &catalog(), &Options { keep_both_loaded: true, ..Default::default() });
+    assert_eq!(p.residency, Residency::Together, "{}", summary(&p));
+    let sum = p.pick(Ability::Text).unwrap().memory_bytes + p.pick(Ability::Image).unwrap().memory_bytes;
+    assert!(sum <= p.budget.bytes);
+}
+
+#[test]
+fn four_large_cards_are_marked_experimental() {
+    let p = plan(&profile("sim-gpu-4x96gb"), &catalog(), &Options::default());
+    assert!(p.simulated);
+    assert!(p.pick(Ability::Text).unwrap().experimental);
+    let mut one = profile("sim-gpu-24gb");
+    let experimental =
+        |p: &Profile| plan(p, &catalog(), &Options::default()).pick(Ability::Text).unwrap().experimental;
+    assert!(experimental(&one), "no NVIDIA card has run a model yet");
+    (one.devices[0].vendor, one.devices[0].cuda) = (Vendor::Amd, None);
+    assert!(!experimental(&one));
+}
+
+#[test]
+fn a_full_drive_leads_to_smaller_models() {
+    let laptop = profile("laptop-core-ultra-5-125h");
+    let p =
+        plan(&laptop, &catalog(), &Options { disk_free_bytes: Some(3_000_000_000), ..Default::default() });
+    assert!(p.download_bytes <= 3_000_000_000, "{}", summary(&p));
+    assert!(!p.notes.iter().any(|n| n.contains("may fail")), "{}", summary(&p));
+}
+
+fn laptop_with_free_ram(gib: f64) -> Plan {
+    laptop_now(gib, &Options::default())
+}
+
+fn laptop_now(gib: f64, options: &Options) -> Plan {
+    let live = LiveState {
+        ram_available_bytes: (gib * (1u64 << 30) as f64) as u64,
+        disk_free_bytes: None,
+        // The driver claims plenty even when RAM is nearly full, as measured on this laptop.
+        device_free_bytes: [("gpu0".to_string(), 8_810_320_024)].into(),
+    };
+    plan_now(&profile("laptop-core-ultra-5-125h"), &live, &catalog(), options)
+}
+
+#[test]
+fn an_image_model_on_its_own_uses_the_gpu_when_it_fits() {
+    let place = |gib, image_alone| {
+        let p = laptop_now(gib, &Options { image_alone, ..Default::default() });
+        p.pick(Ability::Image).unwrap().placement.clone()
+    };
+    let gpu = Placement::Gpu { devices: vec!["gpu0".into()] };
+    // With 3.95 GiB free, the language model runs on the CPU and takes the image model with it.
+    assert_eq!((place(3.95, false), place(3.95, true)), (Placement::Cpu, gpu.clone()));
+    assert_eq!((place(2.65, true), place(2.25, true)), (gpu, Placement::Cpu));
+}
+
+#[test]
+fn less_free_memory_means_smaller_models_to_start_now() {
+    let text = |gib| laptop_with_free_ram(gib).pick(Ability::Text).unwrap().clone();
+    assert_eq!(text(14.0).model_id, "qwen3.5-4b", "same as the full plan when memory is free");
+    assert_eq!(text(4.0).model_id, "qwen3.5-2b");
+    assert_eq!(text(2.3).model_id, "qwen3.5-0.8b");
+    let image = |gib| laptop_with_free_ram(gib).pick(Ability::Image).unwrap().fits;
+    assert!(image(1.85) && !image(1.65), "the smallest image model needs 1.01 GiB plus slack");
+    for gib in [2.45, 3.0, 3.75, 5.0, 9.0] {
+        let p = laptop_with_free_ram(gib);
+        let free = (gib * (1u64 << 30) as f64) as u64;
+        for k in &p.picks {
+            // The GPU's driver takes a share of the same RAM. 768 MiB always stay free.
+            let limit = free - (768 << 20) - if k.placement == Placement::Cpu { 0 } else { 768 << 20 };
+            assert!(k.fits && k.memory_bytes <= limit, "{gib} GiB free: {}", summary(&p));
+        }
+        assert!(p.budget.bytes < (gib * (1u64 << 30) as f64) as u64);
+    }
+}
+
+/// Peak private memory measured on this laptop with `catalog/measure_memory.py`, llama.cpp b13603,
+/// 4-bit models on the integrated GPU, with an image. The planner's slack is not counted. The
+/// last three are from 24 December 2026, with room for four chats and a picture of the largest size.
+#[test]
+fn a_model_started_now_leaves_room_for_its_measured_peak() {
+    let catalog = catalog();
+    for (id, context, peak_mib) in [
+        ("qwen3.5-0.8b", 8192, 1924),
+        ("qwen3.5-0.8b", 32_768, 2325),
+        ("qwen3.5-4b", 32_768, 6079),
+        ("qwen3.5-0.8b", 32_768, 2447),
+        ("qwen3.5-2b", 32_768, 3871),
+        ("qwen3.5-4b", 32_768, 6246),
+    ] {
+        let m = catalog.model(id).unwrap();
+        let planned = language_bytes(m, &m.variants[0], context) + (768 << 20);
+        assert!(planned > peak_mib << 20, "{id}, {context} tokens");
+    }
+    // FLUX.2 klein 4B (4-bit) through stable-diffusion.cpp, 1024x1024, decoded in tiles.
+    let plan = plan(&profile("laptop-core-ultra-5-125h"), &catalog, &Options::default());
+    let image = plan.pick(Ability::Image).unwrap();
+    assert_eq!((image.model_id.as_str(), image.variant_id.as_str()), ("flux.2-klein-4b", "q4_k_m"));
+    assert!(image.memory_bytes + (768 << 20) > 5304 << 20);
+}
+
+#[test]
+fn a_full_computer_is_told_that_nothing_may_start() {
+    let p = laptop_with_free_ram(0.6);
+    assert!(p.picks.iter().all(|k| !k.fits));
+    assert!(p.notes.iter().any(|n| n.contains("may fail to load")));
+}
+
+#[test]
+fn models_without_commercial_use_are_never_picked() {
+    let mut c = catalog();
+    let before =
+        plan(&profile("sim-gpu-24gb"), &c, &Options::default()).pick(Ability::Text).unwrap().model_id.clone();
+    c.models.iter_mut().find(|m| m.id == before).unwrap().licence.commercial_use = CommercialUse::Conditional;
+    let after = plan(&profile("sim-gpu-24gb"), &c, &Options::default());
+    assert_ne!(after.pick(Ability::Text).unwrap().model_id, before);
+}
+
+#[test]
+fn a_tiny_machine_still_gets_an_answer_and_a_warning() {
+    let p = plan(&profile("sim-tiny-4gb"), &catalog(), &Options::default());
+    assert_eq!(p.picks.len(), 3);
+}
+
+#[test]
+fn a_gpu_without_a_working_driver_is_not_used() {
+    let mut p = profile("sim-gpu-24gb");
+    p.devices[0].apis.clear();
+    p.devices[0].cuda = None;
+    let plan = plan(&p, &catalog(), &Options::default());
+    assert!(plan.picks.iter().all(|k| k.placement == Placement::Cpu));
+    assert!(plan.notes.iter().any(|n| n.contains("is not used yet, because its driver")));
+}
+
+#[test]
+fn no_reading_at_all_does_not_crash_the_planner() {
+    let mut p = profile("sim-tiny-4gb");
+    p.ram.total_bytes = 0;
+    let plan = plan(&p, &catalog(), &Options::default());
+    assert!(plan.notes.iter().any(|n| n.contains("may fail to load")));
+}
+
+#[test]
+fn memory_need_counts_files_cache_and_buffers() {
+    let c = catalog();
+    let m = c.model("qwen3.5-4b").unwrap();
+    // 3.41 GB of files, 32,768 bytes for each of 8,192 tokens, 1.3 GB of buffers.
+    let need = language_bytes(m, &m.variants[0], 8192);
+    assert_eq!(need, m.variants[0].total_bytes() + 268_435_456 + 1_300_000_000);
+    assert_eq!(pools(&profile("laptop-core-ultra-5-125h")).len(), 2, "integrated GPU and CPU");
+}

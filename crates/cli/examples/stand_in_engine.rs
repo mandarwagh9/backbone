@@ -1,0 +1,196 @@
+//! Stands in for `llama-server` and `sd-cli` in tests. It loads no model.
+//!
+//! `STAND_IN_LOG` names a file that gets one line per event. A word in a chat decides what happens
+//! to it: `CRASH`, `SLOW` (for `STAND_IN_SLOW` seconds, or 8) or `HANG`, after which the engine is
+//! stuck for good. `WRITE` sends a word every 100 ms for as long as `SLOW` takes, and a picture with
+//! `SLOW` in its description takes as long. An agent searches, reads `notes.txt` and answers `hello`.
+//! A copy named `devices-hang` or `health-hang` stops answering there.
+//! `STAND_IN_DEVICE` is the name of a card that the engine lists as `CUDA0`.
+//! With `STAND_IN_BROKEN` set, a copy in a folder of a CUDA engine does not start.
+//!
+//! It also stands in for `nvidia-smi`, for an RTX 4090.
+
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    process::exit,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+static STUCK: AtomicBool = AtomicBool::new(false);
+
+fn log(line: &str) {
+    if let Some(file) = env::var_os("STAND_IN_LOG") {
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(file).unwrap();
+        writeln!(f, "{line}").unwrap();
+    }
+}
+
+fn slow() -> Duration {
+    Duration::from_secs(env::var("STAND_IN_SLOW").map_or(8, |s| s.parse().unwrap()))
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    let after = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let hangs = |at: &str| args[0].contains(at);
+    if let Some(fields) = args.iter().find_map(|a| a.strip_prefix("--query-gpu=")) {
+        match fields {
+            "pci.bus_id,compute_cap" => println!("00000000:01:00.0, 8.9"),
+            _ => println!("NVIDIA GeForce RTX 4090, 0x268410DE, 00000000:01:00.0, 620.10, 24564, 24000"),
+        }
+        return;
+    }
+    if args.iter().any(|a| a == "--list-devices") {
+        if hangs("devices-hang") {
+            thread::sleep(Duration::from_secs(45));
+        }
+        if hangs("cuda") && env::var_os("STAND_IN_BROKEN").is_some() {
+            exit(5);
+        }
+        println!("Available devices:");
+        if let Ok(name) = env::var("STAND_IN_DEVICE") {
+            // The first is how llama-server writes it, the second is from sd-cli.
+            println!("  CUDA0: {name} (24564 MiB, 24000 MiB free)\nCUDA0\t{name}");
+        }
+        return;
+    }
+    if let Some(output) = after("--output") {
+        log(&format!("image on {}", after("--backend").unwrap_or_default()));
+        let description = fs::read_to_string(after("--prompt-file").unwrap()).unwrap();
+        if description.contains("SLOW") {
+            thread::sleep(slow());
+        }
+        fs::write(output, b"\x89PNG stand-in").unwrap();
+        return;
+    }
+    log(&format!("started on {}", after("--device").unwrap_or_default()));
+    let listener = TcpListener::bind(("127.0.0.1", after("--port").unwrap().parse().unwrap())).unwrap();
+    for stream in listener.incoming() {
+        let hang = hangs("health-hang");
+        thread::spawn(move || answer(stream.unwrap(), hang));
+    }
+}
+
+/// What the model writes when the request asks for a form: a draft of an agent, or the next step of one.
+fn formed(body: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(body).ok()?;
+    let form = body["response_format"]["json_schema"]["name"].as_str()?;
+    let steps = body["messages"].as_array()?.iter().filter(|m| m["role"] == "assistant").count();
+    let text = match (form, steps) {
+        ("agent", _) => json!({ "description": "Reads my notes", "rules": ["Name the file."] }),
+        (_, 0) => json!({ "action": "search", "words": "spoon" }),
+        (_, 1) => json!({ "action": "read_file", "path": "notes.txt", "start_line": 1 }),
+        _ => json!({ "action": "answer", "text": "hello" }),
+    };
+    let message = json!({ "content": text.to_string() });
+    Some(json!({ "choices": [{ "message": message, "finish_reason": "stop" }] }).to_string())
+}
+
+fn answer(mut s: TcpStream, hang: bool) {
+    // One request per connection.
+    let (mut data, mut buffer) = (Vec::new(), [0; 65536]);
+    let (head, mut body) = loop {
+        let n = s.read(&mut buffer).unwrap_or(0);
+        if n == 0 {
+            return;
+        }
+        data.extend(&buffer[..n]);
+        if let Some(i) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+            break (String::from_utf8_lossy(&data[..i]).to_string(), data[i + 4..].to_vec());
+        }
+    };
+    if hang {
+        thread::sleep(Duration::from_secs(600));
+    }
+    if head.starts_with("GET /health") {
+        let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        return;
+    }
+    if head.starts_with("GET /slots") {
+        // The real engine answers this from its main loop.
+        while STUCK.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(50));
+        }
+        let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]");
+        return;
+    }
+    let length: usize = head
+        .lines()
+        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:")?.trim().parse().ok())
+        .unwrap_or(0);
+    while body.len() < length {
+        let n = s.read(&mut buffer).unwrap_or(0);
+        if n == 0 {
+            return;
+        }
+        body.extend(&buffer[..n]);
+    }
+    let body = String::from_utf8_lossy(&body).to_string();
+    log(&format!("asked {body}"));
+    if body.contains("HANG") {
+        STUCK.store(true, Ordering::Relaxed);
+        thread::sleep(Duration::from_secs(600));
+    }
+    if body.contains("WRITE") {
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"word \"}}]}\n\n";
+        let _ = s.write_all(head.as_bytes());
+        let start = Instant::now();
+        while start.elapsed() < slow() {
+            if write!(s, "{:x}\r\n{piece}\r\n", piece.len()).is_err() {
+                return log("stopped early");
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let _ = s.write_all(b"e\r\ndata: [DONE]\n\n\r\n0\r\n\r\n");
+        return log("worked to the end");
+    }
+    if body.contains("CRASH") {
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"The answer is not\"}}]}\n\n";
+        let _ = write!(
+            s,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{piece}\r\n",
+            piece.len()
+        );
+        let _ = s.flush();
+        thread::sleep(Duration::from_millis(300));
+        exit(3);
+    }
+    if body.contains("SLOW") {
+        // As the real engine does without `stream`: nothing is sent before the answer is complete.
+        let start = Instant::now();
+        s.set_nonblocking(true).unwrap();
+        while start.elapsed() < slow() {
+            if matches!(s.peek(&mut [0]), Ok(0))
+                || s.peek(&mut [0]).is_err_and(|e| e.kind() != std::io::ErrorKind::WouldBlock)
+            {
+                return log("stopped early");
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        s.set_nonblocking(false).unwrap();
+        log("worked to the end");
+    }
+    let (kind, reply) = match body.contains(r#""stream":true"#) {
+        true => (
+            "text/event-stream",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+        ),
+        false => (
+            "application/json",
+            r#"{"choices":[{"message":{"content":"hello"},"finish_reason":"stop"}],"usage":{"total_tokens":2}}"#,
+        ),
+    };
+    let formed = formed(&body);
+    let reply = formed.as_deref().unwrap_or(reply);
+    let _ = write!(
+        s,
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+        reply.len()
+    );
+}

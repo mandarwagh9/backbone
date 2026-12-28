@@ -1,0 +1,137 @@
+# A tag such as v0.1.0 builds the packages and puts them into a draft. A person reads the draft and
+# publishes it. packaging/release.py stops everything while the licensor or the changelog is not ready.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # By hand, it only builds the packages and starts the program from them. It makes no draft.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ready:
+    name: Ready to release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the tag with version, changelog and licensor
+        run: python3 packaging/release.py "$GITHUB_REF_NAME" > notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  checks:
+    needs: ready
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Package for ${{ matrix.kind }}
+    needs: checks
+    # A trial by hand skips the two jobs before this one.
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - kind: windows
+            system: windows-2025
+          - kind: linux
+            system: ubuntu-24.04
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    env:
+      RUST: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+      # Brings Zig, the C compiler for Linux.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.kind == 'linux'
+        with:
+          version: 0.14.0
+          enable-cache: false
+      - name: Build
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          # Windows calls it python, Ubuntu python3.
+          "$(command -v python3 || command -v python)" packaging/make.py "$KIND"
+      - name: Start the program from the package
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          mkdir unpacked && cd unpacked
+          if [ "$KIND" = windows ]; then 7z x ../dist/*.zip > /dev/null; else tar -xzf ../dist/*.tar.gz; fi
+          program=$(echo ./*/backbone*)
+          "$program" --version
+          "$program" doctor
+          "$program" plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.kind }}
+          path: |
+            dist/backbone-*
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only this job may write, and it runs none of the project's code.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          sha256sum backbone-* | tee SHA256SUMS
+          # The action below takes no wildcard for these.
+          for kind in windows linux; do cp backbone-*-"$kind"-x64.cdx.json "$kind.cdx.json"; done
+      - name: Say where the packages were built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Say what is in the package for Windows
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: backbone-*-windows-x64.zip
+          sbom-path: windows.cdx.json
+      - name: Say what is in the package for Linux
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: backbone-*-linux-x64.tar.gz
+          sbom-path: linux.cdx.json
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Backbone $GITHUB_REF_NAME" \
+            --notes-file notes.md backbone-* SHA256SUMS

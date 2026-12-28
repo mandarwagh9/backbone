@@ -1,0 +1,22 @@
+# Build output
+/target/
+/dist/
+
+# Python
+__pycache__/
+
+# Local launch helpers and backups, not part of the project
+/*-PROMPT.txt
+/launch-*
+*.bak-*
+
+# Model weights and engine binaries never belong in the repository
+*.gguf
+*.safetensors
+*.part
+
+# Claude Code runtime state
+.claude/*.lock
+
+# Working copies of parallel agents
+/.claude/worktrees/

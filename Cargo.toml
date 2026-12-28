@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+repository = "https://github.com/mandarwagh9/backbone"
+# The crates are parts of one program and are not on crates.io.
+publish = false
+
+[workspace.dependencies]
+ash = "0.38"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+backbone-agents = { path = "crates/agents" }
+backbone-engines = { path = "crates/engines" }
+backbone-store = { path = "crates/store" }
+backbone-tuner = { path = "crates/tuner" }
+backbone-planner = { path = "crates/planner" }
+backbone-probe = { path = "crates/probe" }
+backbone-schemas = { path = "crates/schemas" }
+base64 = "0.23"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+getrandom = "0.3"
+hayro-interpret = "0.10"
+libc = "0.2"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice", "MTLAllocation"] }
+quick-xml = "0.43"
+schemars = "1"
+sha2 = "0.10"
+ureq = "3.5"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "1", default-features = false, features = ["parse", "display", "serde", "std"] }
+windows = "0.62"
+windows-registry = "0.6"
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Hashing gigabytes in an unoptimised build would take minutes.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release]
+strip = true
+lto = "thin"

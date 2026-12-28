@@ -1,0 +1,53 @@
+{
+  "schema": "backbone.profile/1",
+  "origin": {
+    "kind": "simulated",
+    "note": "GPU memory from a public log, llama.cpp issue 24413, with macOS 26.3. Backbone has never run on a real Mac."
+  },
+  "os": {
+    "family": "macos",
+    "version": "26.3",
+    "arch": "aarch64"
+  },
+  "cpu": {
+    "name": "Apple M2 Max",
+    "physical_cores": 12,
+    "logical_cores": 12,
+    "performance_cores": 8,
+    "features": [
+      "neon",
+      "dotprod"
+    ]
+  },
+  "ram": {
+    "total_bytes": 34359738368
+  },
+  "devices": [
+    {
+      "id": "gpu0",
+      "name": "Apple M2 Max",
+      "vendor": "apple",
+      "kind": "integrated",
+      "pci": null,
+      "driver": null,
+      "memory": {
+        "shared_with_ram": true,
+        "usable_bytes": 25769800000,
+        "set_aside_bytes": 0,
+        "basis": "metal.recommended_working_set",
+        "observations": [
+          {
+            "source": "metal.recommended_working_set",
+            "bytes": 25769800000,
+            "trust": "trusted",
+            "note": null
+          }
+        ]
+      },
+      "apis": [
+        "metal"
+      ]
+    }
+  ],
+  "warnings": []
+}

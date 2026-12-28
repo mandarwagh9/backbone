@@ -1,0 +1,176 @@
+/* Shared by all parts of the page. Each part has its own file and changes nothing here. */
+
+@font-face {
+  font-family: Archivo;
+  src: url("/archivo.woff2") format("woff2");
+  font-weight: 400 800;
+}
+
+/*
+ * One ink on one paper. The light blue is what you see through the hole in the b: only ever a full
+ * field behind black, so it is the same on light and dark pages. Solid means memory in use. Red is
+ * only for problems. Corners are square. There are no shadows and no gradients.
+ */
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #000000;
+  --quiet: #59636e;
+  --line: #d1d9e0;
+  --mine: #f0f1f2;
+  --problem: #a12622;
+  --day: #70bde8;
+  --on-day: #000000;
+
+  /* Four sizes and two weights. */
+  --small: 0.875rem;
+  --body: 1rem;
+  --large: 1.25rem;
+  --title: 2rem;
+
+  /* One step is 4 px. Use 1, 2, 3, 4, 6, 8 and 12 of them. */
+  --s: 0.25rem;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  --rail: clamp(18rem, 17.5vw, 22rem);
+  /* The space between the edge of `main` and a part. A field that reaches the edge has the negative of it as margin. */
+  --edge: calc(8 * var(--s));
+  /* The height of the bar on top of a narrow screen. It stays in sight, so what sticks to the top starts below it. */
+  --bar: 0rem;
+  --quick: 120ms ease-out;
+}
+
+/* `data-theme` is set when the person chose one. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0d1117;
+    --ink: #f0f6fc;
+    --quiet: #9198a1;
+    --line: #3d444d;
+    --mine: #1b222b;
+    --problem: #f0a09b;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0d1117;
+  --ink: #f0f6fc;
+  --quiet: #9198a1;
+  --line: #3d444d;
+  --mine: #1b222b;
+  --problem: #f0a09b;
+}
+
+*, ::before, ::after { box-sizing: border-box; }
+
+/* Wins over the display values of the parts. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--body)/1.5 Archivo, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+h2 { font-size: var(--title); letter-spacing: -0.01em; }
+h3 { font-size: var(--large); }
+h4 { font-size: var(--body); }
+h2:focus { outline: none; }
+p { margin: calc(2 * var(--s)) 0; }
+a { color: inherit; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.quiet { color: var(--quiet); font-size: var(--small); }
+.problem { color: var(--problem); }
+.problem:empty { display: none; }
+.numbers { font-variant-numeric: tabular-nums; }
+.notice { border: 2px solid var(--ink); padding: calc(3 * var(--s)) calc(4 * var(--s)); margin: calc(4 * var(--s)) 0; }
+/* The full field. Everything on it is black, on light and dark pages. */
+.day { color-scheme: light; background: var(--day); color: var(--on-day); --ink: #000000; --quiet: #000000; --line: #000000; --paper: #70bde8; --mine: #70bde8; --problem: #000000; }
+
+code, pre, kbd { font: 0.875em/1.5 var(--mono); }
+code { background: var(--mine); padding: 0.1em 0.3em; }
+pre { background: var(--mine); padding: calc(3 * var(--s)); margin: calc(3 * var(--s)) 0; overflow-x: auto; overflow-wrap: normal; }
+pre code { background: none; padding: 0; font-size: 1em; }
+kbd { border: 1px solid var(--quiet); padding: 0 0.35em; }
+
+label { display: block; font-weight: 700; margin-bottom: var(--s); }
+input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select {
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: calc(2 * var(--s)) calc(3 * var(--s));
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--quiet);
+  border-radius: 0;
+}
+textarea { resize: vertical; }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--ink); }
+::placeholder { color: var(--quiet); opacity: 1; }
+
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--s));
+  min-height: 2.5rem;
+  padding: var(--s) calc(4 * var(--s));
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--quiet);
+  border-radius: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:hover:enabled, .button:hover { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+button:disabled { opacity: 0.55; cursor: default; }
+button.main, .button.main { color: var(--paper); background: var(--ink); border-color: var(--ink); font-weight: 700; }
+button.main:hover:enabled { text-decoration: underline; }
+/* A quiet button in a row of small ones, such as Copy. */
+button.small, .button.small { min-height: 1.75rem; padding: 0 calc(2 * var(--s)); font-size: var(--small); border-color: transparent; background: none; color: var(--quiet); }
+button.small:hover:enabled, .button.small:hover { color: var(--ink); border-color: var(--ink); box-shadow: none; }
+@media (pointer: coarse) {
+  button, .button, button.small, .button.small, input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select { min-height: 2.75rem; }
+}
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--s)); margin-top: calc(3 * var(--s)); }
+
+progress { display: block; width: 100%; height: 0.5rem; border: 0; border-radius: 0; background: var(--line); appearance: none; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--ink); }
+progress::-moz-progress-bar { background: var(--ink); }
+
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: calc(2 * var(--s)); border-bottom: 1px solid var(--line); }
+
+dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem);
+  padding: calc(6 * var(--s));
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  overflow: auto;
+}
+dialog.wide { width: min(64rem, calc(100vw - 2rem)); }
+dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+dialog h2 { font-size: var(--large); }
+
+.unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* The drawing from figure.mjs. */
+.figure { display: block; flex: none; overflow: visible; }
+.figure path { transition: d 400ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* The line where the room ends has to be seen on the solid square that runs over it. */
+.figure.over path:last-child { stroke: var(--paper); }

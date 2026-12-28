@@ -1,0 +1,175 @@
+/* The frame: the rail, the bar and menu of a narrow screen, the lock, the first steps, the box for
+   commands and the settings. The page scrolls as a whole, and the rail stays. */
+
+body { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100dvh; }
+main { padding: var(--edge); }
+main:focus { outline: none; }
+.wordmark { display: block; width: 9.25rem; height: 1.53rem; fill: currentColor; }
+
+#skip { position: fixed; z-index: 9; top: 0; left: 0; padding: calc(3 * var(--s)) calc(6 * var(--s)); color: var(--paper); background: var(--ink); font-weight: 700; }
+#skip:not(:focus) { clip-path: inset(50%); }
+
+#rail { position: sticky; top: 0; height: 100dvh; }
+#rail-inside { --side: calc(6 * var(--s)); display: flex; flex-direction: column; height: 100%; overflow-y: auto; }
+#rail-inside > h1 { padding: calc(6 * var(--s)) var(--side) calc(5 * var(--s)); }
+#bar { display: none; }
+
+/* The computer. The black stands on the edge of the window, and each amount beside its part. */
+#computer { display: flex; flex-direction: column; gap: calc(2 * var(--s)); }
+.amounts { list-style: none; margin: 0; padding: 0; font-size: var(--small); line-height: 1.3; font-variant-numeric: tabular-nums; }
+#computer .amounts { padding: 0 var(--side); }
+#computer.beside { display: grid; grid-template: minmax(calc(var(--tall) / 2), 1fr) auto auto / var(--across) minmax(0, 1fr); gap: 0 calc(3 * var(--s)); padding-right: calc(4 * var(--s)); }
+#computer.beside .figure { grid-area: 1 / 1 / 4; }
+#computer.beside .amounts { display: contents; }
+#computer.beside li { grid-column: 2; }
+#computer.beside li:first-child { grid-area: 1 / 1 / 2 / 3; align-self: start; margin-left: calc(var(--stem) + 3 * var(--s)); }
+#computer.beside li + li + li { margin-top: calc(2 * var(--s)); }
+#computer.beside li:last-child { align-self: end; }
+#computer.beside :is(strong, span) { display: block; }
+
+#doing { padding: calc(4 * var(--s)) var(--side) calc(3 * var(--s)); font-size: var(--small); line-height: 1.4; }
+#doing p { margin: 0; }
+#doing p + p { margin-top: var(--s); }
+#doing p:first-child { font-size: var(--body); }
+
+/* The drawing has half a pixel around it for its line. */
+#computer .figure { margin-left: -0.5px; }
+
+/* The open part is cut out of a solid block. */
+#rail-inside nav a { display: flex; align-items: center; min-height: 2.5rem; padding: 0 var(--side); font-size: var(--large); font-weight: 700; text-decoration: none; }
+#rail-inside nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+#rail-inside nav a[aria-current] { color: var(--day); background: #000000; text-decoration: none; }
+#rail-inside :focus-visible { outline-offset: -3px; }
+#rail-inside nav a[aria-current]:focus-visible { outline-color: var(--day); outline-offset: -5px; }
+
+#conversations { flex: 1 1 0; min-height: 8rem; display: flex; flex-direction: column; padding-top: calc(4 * var(--s)); }
+#conversations .new { margin: 0 var(--side) calc(2 * var(--s)); min-height: 2.25rem; }
+#conversations .scroller { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #000000 transparent; }
+#conversations .finder { padding: var(--s) var(--side) 0; }
+#conversations .finder input { min-height: 2.25rem; padding: var(--s) calc(2 * var(--s)); }
+/* The browser puts a cross into it. Escape empties it too. */
+#conversations input::-webkit-search-cancel-button { display: none; }
+#conversations h2 { padding: calc(3 * var(--s)) var(--side) var(--s); font-size: var(--small); letter-spacing: 0; }
+#conversations ul { list-style: none; margin: 0; padding: 0; }
+#conversations li { content-visibility: auto; contain-intrinsic-size: auto 2rem; }
+#conversations .row { position: relative; display: flex; }
+#conversations a { flex: 1; min-width: 0; padding: var(--s) var(--side); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; }
+#conversations li:is(:hover, :focus-within) a { padding-right: 4.25rem; }
+#conversations a:hover { text-decoration: underline; }
+#conversations a[aria-current] { font-weight: 700; box-shadow: inset 0.5rem 0 #000000; }
+#conversations .edit { position: absolute; right: 0; top: 0; bottom: 0; min-height: 0; padding: 0 calc(4 * var(--s)); border: 0; background: none; font-size: var(--small); text-decoration: underline; opacity: 0; }
+#conversations li:is(:hover, :focus-within) .edit { opacity: 1; }
+#conversations .edit:hover { box-shadow: none; text-decoration-thickness: 2px; }
+#conversations .tools { display: flex; gap: var(--s); padding: var(--s) var(--side) calc(2 * var(--s)); }
+#conversations .tools button { min-height: 2rem; padding: 0 calc(2 * var(--s)); font-size: var(--small); }
+#conversations .rename { padding: 0 calc(3 * var(--s)); }
+#conversations .rename input { min-height: 2rem; padding: 0 calc(3 * var(--s) - 1px); }
+
+#foot { display: flex; justify-content: space-between; padding: calc(2 * var(--s)) calc(2 * var(--s)) calc(3 * var(--s)); }
+#foot button { min-height: 2.25rem; padding: 0 calc(4 * var(--s)); border-color: transparent; }
+#foot button:hover { border-color: #000000; box-shadow: none; }
+#foot kbd { font-size: 0.75rem; }
+
+body:is([data-view="start"], [data-view="key"]) #computer { display: none; }
+body[data-view="key"] :is(#rail-inside nav, #conversations) { display: none; }
+body[data-view="key"] #foot { margin-top: auto; }
+body[data-view="key"] :is(#foot button + button, #bar button) { display: none; }
+
+/* A narrow screen has a bar, and the rail becomes a menu over the page. */
+#menu { width: min(24rem, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; }
+#menu .close { position: absolute; z-index: 1; top: calc(2 * var(--s)); right: calc(4 * var(--s)); }
+@media (max-width: 59.99rem) {
+  :root { --bar: 3.5rem; --edge: calc(4 * var(--s)); }
+  body { display: block; }
+  #rail { display: none; }
+  #bar { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; gap: calc(3 * var(--s)); height: var(--bar); padding: 0 var(--edge); }
+  #bar .wordmark { width: 7.25rem; height: 1.2rem; }
+  #bar button { flex: none; margin-left: auto; }
+  #brief { min-width: 0; margin: 0; font-size: var(--small); line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #rail-inside { --side: calc(4 * var(--s)); }
+  #rail-inside > h1 { padding-top: calc(4.5 * var(--s)); }
+}
+@media (max-width: 40rem) {
+  #menu { width: 100vw; }
+}
+/* Fingers need more, and there is nothing to hover. */
+@media (pointer: coarse) {
+  #rail-inside nav a, #conversations a, #foot button, #conversations :is(.new, .tools button, .finder input, .rename input) { min-height: 2.75rem; }
+  #conversations a { padding-right: 4.25rem; line-height: 2.25rem; }
+  #conversations .edit { opacity: 1; }
+  #foot kbd { display: none; }
+  #view-start .actions a { min-height: 2.75rem; }
+}
+/* A low window, such as 1280 x 720 with the bars of the browser. */
+@media (max-height: 47rem) and (min-width: 60rem) {
+  #rail-inside > h1 { padding: calc(4 * var(--s)) var(--side) calc(4 * var(--s)); }
+  #doing { padding-block: calc(3 * var(--s)) calc(2 * var(--s)); }
+  #rail-inside nav a { min-height: 2.25rem; }
+  #conversations { min-height: 7rem; padding-top: calc(3 * var(--s)); }
+}
+
+/* A phone on its side, or a page at 200%: the parts come first. */
+@media (max-height: 30rem) {
+  #computer { display: none !important; }
+}
+
+/* While Backbone does not answer. */
+#gone { margin: calc(-1 * var(--edge)) calc(-1 * var(--edge)) var(--edge); padding: calc(4 * var(--s)) var(--edge); color: var(--paper); background: var(--ink); }
+#gone h2 { font-size: var(--large); }
+#gone p { max-width: 44rem; margin: var(--s) 0; }
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--s)); }
+#gone code { padding: var(--s) calc(2 * var(--s)); color: var(--ink); background: var(--paper); }
+#gone button { color: inherit; border-color: currentColor; }
+
+/* The lock and the first steps are one light blue field with the rail. */
+:is(#view-key, #view-start) { margin: calc(-1 * var(--edge)); min-height: calc(100dvh - var(--bar)); padding: var(--edge); }
+#view-key form { max-width: 28rem; }
+#view-key label { margin-top: calc(6 * var(--s)); }
+
+#view-start { display: grid; align-content: start; gap: calc(6 * var(--s)); }
+#view-start.beside { grid-template-columns: max-content minmax(20rem, 34rem); gap: calc(12 * var(--s)); padding: 3.125rem var(--edge); }
+#view-start .drawing { position: relative; }
+#view-start .labels p { position: absolute; margin: 0; font-size: var(--small); line-height: 1.3; }
+#view-start :is(.labels, .amounts) :is(strong, span) { display: block; }
+#view-start :is(.labels, .amounts) strong { font-size: var(--large); line-height: 1.2; }
+#view-start .labels .solid { color: var(--day); background: #000000; }
+#view-start .amounts { display: flex; flex-wrap: wrap; gap: calc(2 * var(--s)) calc(6 * var(--s)); margin-top: calc(3 * var(--s)); }
+#view-start .words { max-width: 40rem; }
+#view-start .actions { gap: calc(3 * var(--s)); }
+#view-start .actions a { padding: calc(2 * var(--s)) 0; }
+#view-start .models { list-style: none; margin: calc(6 * var(--s)) 0; padding: 0; }
+#view-start .models li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 calc(4 * var(--s)); align-items: baseline; margin-top: calc(5 * var(--s)); }
+#view-start .models p { grid-column: 1 / -1; margin: 0; max-width: 34rem; }
+#view-start .models p.amount { grid-column: 2; grid-row: 1; font-weight: 700; text-align: right; }
+#view-start .far p { margin: calc(2 * var(--s)) 0; font-weight: 700; }
+#view-start progress { height: 1.5rem; background: none; border: 2px solid #000000; }
+#view-start progress::-webkit-progress-bar { background: none; }
+
+/* The box for commands. */
+dialog:has(> .find) { width: min(40rem, calc(100vw - 2rem)); margin-top: min(12dvh, 6rem); max-height: min(36rem, calc(100dvh - 8rem)); padding: 0; overflow: hidden; }
+dialog[open]:has(> .find) { display: flex; }
+.find { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.find input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: none; min-height: 3.5rem; padding: 0 calc(5 * var(--s)); border: 0; border-bottom: 2px solid var(--ink); font-size: var(--large); outline: none; }
+.find ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.find li { display: flex; align-items: center; justify-content: space-between; gap: calc(4 * var(--s)); min-height: 2.5rem; padding: var(--s) calc(5 * var(--s)); cursor: pointer; }
+.find li > :first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.find .kind { flex: none; color: var(--quiet); font-size: var(--small); }
+.find li[aria-selected="true"], .find li[aria-selected="true"] .kind { color: var(--paper); background: var(--ink); }
+.find .nothing { margin: 0; padding: calc(4 * var(--s)) calc(5 * var(--s)); }
+.find .nothing:empty { display: none; }
+.keys { margin-top: calc(3 * var(--s)); }
+.keys th { white-space: nowrap; padding-left: 0; padding-right: calc(6 * var(--s)); }
+
+/* The settings. */
+.settings > header { display: flex; justify-content: space-between; align-items: center; }
+.settings > * + * { margin-top: calc(6 * var(--s)); }
+.settings p { margin: var(--s) 0; }
+.settings fieldset { display: flex; flex-wrap: wrap; gap: 0 calc(6 * var(--s)); margin-inline: 0; padding: 0; border: 0; }
+.settings legend { padding: 0; margin-bottom: var(--s); font-weight: 700; }
+.settings fieldset label, .settings .check { display: flex; align-items: center; gap: calc(2 * var(--s)); min-height: 2rem; margin: 0; font-weight: 400; }
+.settings h3 { font-size: var(--body); }
+.settings textarea { margin-top: calc(2 * var(--s)); }
+.settings input:is([type="checkbox"], [type="radio"]) { width: 1.125rem; height: 1.125rem; margin: 0; }
+@media (pointer: coarse) {
+  .settings fieldset label, .settings .check { min-height: 2.75rem; }
+}

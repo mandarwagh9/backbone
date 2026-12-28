@@ -1,0 +1,7 @@
+budget    359.45 GiB: 359.5 GiB across 4 graphics cards, after a safety margin on each
+loaded    Together, 292.12 GiB to download
+text      glm-5.3-flash q6_k_xl on gpu0+gpu1+gpu2+gpu3, 289.43 GiB, context 16384, experimental
+vision    glm-5.3-flash q6_k_xl on gpu0+gpu1+gpu2+gpu3, 289.43 GiB, context 16384, experimental
+image     z-image-turbo bf16 on gpu3, 21.14 GiB, experimental
+note      Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.
+note      Not yet test-loaded by Backbone's makers: GLM-5.3-Flash (q6_k_xl), Z-Image-Turbo (bf16).
