@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import licences
+import make
 import release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,16 @@ class Release(unittest.TestCase):
             done = subprocess.run([sys.executable, *command], cwd=ROOT / "packaging", capture_output=True, text=True)
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("licensor is not decided", done.stderr)
+
+
+class Contents(unittest.TestCase):
+    def test_github_can_sign_the_list(self):
+        used = [({"name": "backbone-cli", "version": make.version(), "license": "MIT/Apache-2.0"}, [])]
+        bom = make.contents(used)
+        # What actions/attest asks for.
+        self.assertTrue(bom["bomFormat"] == "CycloneDX" and bom["specVersion"])
+        self.assertRegex(bom["serialNumber"], r"^urn:uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+        self.assertEqual(make.contents(used), bom)
 
 
 class Documents(unittest.TestCase):

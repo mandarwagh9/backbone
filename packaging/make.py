@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -180,7 +181,7 @@ def contents(used):
         return out
 
     parts = {p["name"]: component(p) for p, _ in used if p["name"] == "backbone-cli"}
-    return {
+    bom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         "version": 1,
@@ -188,6 +189,8 @@ def contents(used):
         "components": [component(p) for p, _ in used if p["name"] != "backbone-cli"],
         "dependencies": [{"ref": ref(p), "dependsOn": sorted({ref(n) for n in needs})} for p, needs in used],
     }
+    # GitHub signs no list without a number. This one is the same for the same contents.
+    return bom | {"serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(bom))}"}
 
 
 def commit_time():
