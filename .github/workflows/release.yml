@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # By hand, it only builds the packages and starts the program from them. It makes no draft.
+  # By hand, it is a trial: it builds, starts and signs the packages, and makes no draft.
   workflow_dispatch:
 
 permissions:
@@ -96,8 +96,11 @@ jobs:
 
   draft:
     name: Draft release
-    needs: build
-    if: github.event_name == 'push'
+    needs: [checks, build]
+    # A trial has no checks. A release needs all of them, and one that GitHub cancelled does not count.
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success'
+      && (needs.checks.result == 'success' || github.event_name != 'push') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Only this job may write, and it runs none of the project's code.
@@ -129,6 +132,7 @@ jobs:
           subject-path: backbone-*-linux-x64.tar.gz
           sbom-path: linux.cdx.json
       - name: Draft
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
