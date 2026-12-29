@@ -29,7 +29,7 @@ This guide writes `backbone`. Which name works depends on how you installed it:
 
 | | In a terminal |
 |---|---|
-| Built with `cargo install` ([README](../README.md#2-build-backbone)) | `backbone` |
+| Built with `cargo install` ([README](../README.md#build-it-from-source)) | `backbone` |
 | Linux, after `install` | `backbone`, or `~/.local/bin/backbone` where that is not found |
 | Windows, after `install` | In PowerShell `& "$env:LOCALAPPDATA\Programs\Backbone\backbone.exe"`. For one window, `Set-Alias backbone "$env:LOCALAPPDATA\Programs\Backbone\backbone.exe"` makes `backbone` work |
 | In the unpacked folder | `./backbone` on Linux, `.\backbone.exe` on Windows |
@@ -66,7 +66,7 @@ The files ending in `.cdx.json` list every library inside the program, in the Cy
 backbone start
 ```
 
-This looks at the computer, shows the recommended models and the download size, and asks once. Then it downloads the two engines and the models that are missing and opens the page for chat and pictures. `--small` takes the two smallest models (1.4 GiB in all), `--yes` skips the question, and `--no-browser` only prints the address. `--tune` measures the fastest settings first.
+This looks at the computer, shows the recommended models and the download size, and asks once. Then it downloads the two engines and the models that are missing and opens the page for chat and pictures. `--small` takes the two smallest models (1.3 GiB) and `--yes` the recommended ones, both without a question, and `--no-browser` only prints the address. `--tune` measures the fastest settings first.
 
 If Backbone already runs, `start` opens its page and ends. Ctrl+C stops Backbone and takes the models out of memory.
 
@@ -236,13 +236,14 @@ To let in only programs that know a key, write the key into a file and start Bac
 |---|---|
 | `GET /` | The page for people |
 | `POST /v1/chat/completions` | Text, and questions about pictures sent as `data:` URLs. Streaming, tools and JSON schemas work |
-| `POST /v1/images/generations` | One picture per request, returned as `b64_json`. Also takes `seed` |
+| `POST /v1/images/generations` | One picture per request, returned as `b64_json`. Also takes `seed` and `output_format` (png, jpeg, webp) |
 | `GET /v1/models` | The downloaded models |
 | `GET /backbone/status` | What Backbone is doing, with the step and time left of a picture |
 | `GET /backbone/downloads` | The models that the page offers, with sizes and licences |
 | `POST /backbone/downloads` | Downloads a model of the catalog, for example `{"model": "qwen3.5-0.8b"}`. `status` shows the progress |
 | `POST /backbone/downloads/stop` | Stops the download of a model and keeps what has arrived |
 | `GET /backbone/plan` | The recommendation, as from `backbone plan --json` |
+| `GET /backbone/now` | Which model would answer at this moment, and why it is a smaller one |
 | `GET /backbone/computers`, `GET /backbone/fit?computer=ID` | The memory and speed of all models on this computer (`this`) or a simulated one |
 | `POST /backbone/models/delete` | Deletes a downloaded model, for example `{"model": "qwen3.5-0.8b:q4_k_m"}` |
 | `GET /backbone/agents`, `POST /backbone/agents` | The agents, and making one. `/save`, `/delete`, `/draft` and `/ask` below it do the rest |
@@ -254,10 +255,62 @@ As `model`, send `text`, `vision` or `image` for the best downloaded one that fi
 - Up to four chats with the same model are answered at the same time. Change this with `--parallel NUMBER`. They share the model's memory for text (`context_tokens` in `status`), so several very long chats at once are slow.
 - Pictures, and chats with another model, wait until the running chats are done. `status` shows how many requests are running and waiting.
 - After 10 minutes without a request the language model leaves memory. Change this with `--keep-loaded MINUTES`.
-- An answer ends after 2,048 tokens unless the request sets `max_tokens`.
+- An answer ends after 2,048 tokens unless the request sets `max_tokens`. Reasoning ("thinking") is switched off in all models.
+- Fields of a chat request that Backbone does not know go to llama.cpp's server unchanged.
+- Links to pictures are refused, because the engine would fetch them from the internet. A `size`, or an `n` above 1, is refused as well: each model has one size that suits it, and each request makes one picture.
 - If a program disconnects, its answer or picture is stopped, with or without streaming.
 - If an answer breaks off, the connection breaks too, so a program can tell it from a complete one. An engine that is stuck for 15 minutes is started again.
 - Messages can hold text and pictures (`text` and `image_url` parts). Other kinds, such as video and audio, are refused.
+
+### Text, a picture and JSON in one program
+
+This one was tested with OpenAI's own client 1.70 and uses all three models. It streams text, makes a picture, and gets facts about that picture as JSON.
+
+```python
+import base64, json
+from openai import OpenAI
+
+ai = OpenAI(base_url="http://127.0.0.1:8642/v1", api_key="unused")
+
+# Text, streamed
+for part in ai.chat.completions.create(
+    model="text", stream=True,
+    messages=[{"role": "user", "content": "Describe a street scene for a photo in one sentence."}],
+):
+    if part.choices:
+        print(part.choices[0].delta.content or "", end="", flush=True)
+print()
+
+# A picture
+made = ai.images.generate(model="image", prompt="a red bicycle leaning on a yellow wall, photo")
+picture = made.data[0].b64_json
+open("bicycle.png", "wb").write(base64.b64decode(picture))
+
+# A question about it, with an answer that has to follow a schema
+schema = {
+    "type": "object",
+    "properties": {"vehicle": {"type": "string"}, "wall_colour": {"type": "string"}},
+    "required": ["vehicle", "wall_colour"],
+}
+seen = ai.chat.completions.create(
+    model="vision",
+    messages=[{"role": "user", "content": [
+        {"type": "text", "text": "Which vehicle is in the picture, and what colour is the wall?"},
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{picture}"}},
+    ]}],
+    response_format={"type": "json_schema", "json_schema": {"name": "seen", "schema": schema}},
+)
+print(json.loads(seen.choices[0].message.content))
+```
+
+With the two smallest models, Qwen3.5 0.8B and SDXS 512, this took 21 seconds and printed:
+
+```
+A sun-drenched street corner where a group of people in colorful street clothes pause by a flickering neon sign, capturing the vibrant energy of a bustling urban evening.
+{'vehicle': 'Bicycle', 'wall_colour': 'Yellow'}
+```
+
+In a second run the wall was "Red and Yellow". The schema guarantees the form of an answer. It does not make the answer right.
 
 ## Where files are
 
@@ -328,6 +381,6 @@ backbone check
 
 While a language model runs, it listens on `127.0.0.1` only, and needs a random key that changes on every start. When Backbone ends, or is killed, the engine ends too.
 
-`backbone serve` also listens on `127.0.0.1` only. It has no password, so every program and every user on your computer can use it while it runs. It refuses requests from all web pages except its own, and it does not fetch anything from links.
+`backbone serve` also listens on `127.0.0.1` only. It has no password unless you [set one](#use-the-models-from-other-programs), so every program and every user on your computer can use it while it runs. It refuses requests from all web pages except its own, and it does not fetch anything from links.
 
-While a picture is being made, its prompt is visible to other programs you run, in the list of running processes.
+The description of a picture goes to the engine in a file that only your user can read. Backbone deletes it as soon as the engine has read it.

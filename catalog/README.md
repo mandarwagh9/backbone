@@ -6,6 +6,23 @@ The models Backbone may recommend.
 - `catalog.json` is generated from it by `python catalog/update.py`, which adds exact sizes, SHA-256 hashes and commits from Hugging Face. Do not edit it.
 - `python catalog/update.py --check` confirms that the recorded files are still published unchanged, and that each page still names the licence in the catalog.
 
+## The models
+
+| Model | For | Versions | Files | Licence |
+|---|---|---|---|---|
+| Qwen3.5 0.8B | Text, reading pictures | `q4_k_m` `q8_0` | 0.7 to 1.0 GiB | Apache-2.0 |
+| Qwen3.5 2B | Text, reading pictures | `q4_k_m` `q8_0` | 1.8 to 2.5 GiB | Apache-2.0 |
+| Qwen3.5 4B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 3.2 to 4.8 GiB | Apache-2.0 |
+| Qwen3.5 9B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 6.2 to 9.7 GiB | Apache-2.0 |
+| Qwen3.8 27B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 16.3 to 27.9 GiB | Apache-2.0 |
+| Qwen4 35B A3B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 33.6 to 56.7 GiB | Apache-2.0 |
+| GLM-5.3-Flash | Text, reading pictures | `q4_k_xl` `q6_k_xl` | 187 to 273 GiB | MIT |
+| SDXS 512 | Making pictures | `q8_0` | 0.6 GiB | OpenRAIL++ |
+| FLUX.2 klein 4B | Making pictures | `q2_k` `q4_k_m` `q8_0` | 3.6 to 8.3 GiB | Apache-2.0 |
+| Z-Image-Turbo | Making pictures | `q4_k_m` `q8_0` `bf16` | 6.2 to 19.3 GiB | Apache-2.0 |
+
+`backbone list` shows the size of each version and what you have. [`catalog.json`](catalog.json) holds the repository, commit, size and SHA-256 of every file.
+
 ## What the numbers are worth
 
 | Field | Source |

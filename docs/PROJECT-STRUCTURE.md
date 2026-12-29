@@ -41,7 +41,7 @@ backbone/
 
   design/                        Logo and pictures, drawn by draw.py from the program's numbers, and a recording
 
-  docs/                          User guide, architecture, RFC template
+  docs/                          User guide, how it works, architecture, RFC template
 ```
 
 `[open]` and `[engine]` mark the two sides of the licence split: Apache-2.0 for open parts, PolyForm Noncommercial for the engine. `LICENSE.md` has the full map.

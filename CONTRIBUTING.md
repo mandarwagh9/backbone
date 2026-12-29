@@ -12,7 +12,7 @@ Backbone has never run on an NVIDIA card, an AMD card or a real Mac. If you have
 
 ## Set up
 
-You need Rust 1.92 or newer and, for the page, Node 22. [Setup](README.md#1-install-what-the-build-needs) in the README has the rest.
+You need Rust 1.92 or newer and, for the page, Node 22. [Build it from source](README.md#build-it-from-source) in the README has the rest.
 
 ```sh
 git clone https://github.com/mandarwagh9/backbone

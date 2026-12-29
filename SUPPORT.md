@@ -3,7 +3,7 @@
 Look here first:
 
 - The [user guide](docs/user-guide.md), above all its table [When something goes wrong](docs/user-guide.md#when-something-goes-wrong)
-- [Known problems](README.md#known-problems) and [what has been tested](README.md#what-has-been-tested)
+- [Known problems](README.md#known-problems) and [what has been tested](README.md#will-it-run-on-my-hardware)
 - The [open issues](https://github.com/mandarwagh9/backbone/issues)
 
 If that does not help, open an issue. The form asks for the output of `backbone doctor` and the report of `backbone check`. Both are plain text without your user name, computer name or serial numbers. Read them before you post them.
