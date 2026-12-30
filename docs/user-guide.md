@@ -6,9 +6,9 @@ The commands were run on Windows 11 (Core Ultra 5 125H, 16 GB of RAM), called th
 
 A package holds the finished program, so you do not need Rust. Get the one for your system from the [releases page](https://github.com/mandarwagh9/backbone/releases), and [check it](#check-a-download) if you like.
 
-On Windows, unpack `backbone-0.1.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
+On Windows, unpack `backbone-0.2.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
 
-On Linux, unpack `backbone-0.1.0-linux-x64.tar.gz` and run this in its folder:
+On Linux, unpack `backbone-0.2.0-linux-x64.tar.gz` and run this in its folder:
 
 ```sh
 ./backbone start
@@ -45,13 +45,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 On Windows, compare the output of this with the line in `SHA256SUMS`:
 
 ```powershell
-(Get-FileHash backbone-0.1.0-windows-x64.zip).Hash.ToLower()
+(Get-FileHash backbone-0.2.0-windows-x64.zip).Hash.ToLower()
 ```
 
 That shows that the download is complete. Whether GitHub built it from the code in this repository is a second question, which [GitHub's command line](https://cli.github.com) answers:
 
 ```sh
-gh attestation verify backbone-0.1.0-linux-x64.tar.gz --repo mandarwagh9/backbone
+gh attestation verify backbone-0.2.0-linux-x64.tar.gz --repo mandarwagh9/backbone
 ```
 
 The files ending in `.cdx.json` list every library inside the program, in the CycloneDX format.

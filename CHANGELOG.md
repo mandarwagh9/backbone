@@ -4,6 +4,8 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - Coding agents can use Backbone. It answers in the forms of Claude Code (`/v1/messages`) and Codex (`/v1/responses`), and the page shows the settings for both.
@@ -56,5 +58,6 @@ The first version.
 - In a large folder an agent searches first, and can miss something.
 - The programs are not signed.
 
-[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.1.0

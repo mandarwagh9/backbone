@@ -16,9 +16,7 @@ Backbone finds the AI models that fit your computer, shows the arithmetic behind
 
 Recorded on a laptop with 16 GB of RAM and a built-in Intel GPU. The strip at the bottom says where waiting is shortened.
 
-Version 0.1.0 is early. That laptop is the only real computer it has run models on. It has never run on an NVIDIA card, an AMD card or a real Mac, and [reports are welcome](#will-it-run-on-my-hardware).
-
-This page describes the source code of today. The packages hold 0.1.0, which lacks what the [changelog](CHANGELOG.md) lists under "Unreleased": coding agents, longer texts, thinking, and corrected figures for Qwen4 35B A3B. [Build it from source](#build-it-from-source) to have them now.
+Version 0.2.0 is early. That laptop is the only real computer it has run models on. It has never run on an NVIDIA card, an AMD card or a real Mac, and [reports are welcome](#will-it-run-on-my-hardware).
 
 ## Quick start
 
@@ -27,8 +25,8 @@ No particular hardware is required. A smaller computer gets smaller models.
 Windows 11, in PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.1.0/backbone-0.1.0-windows-x64.zip
-tar -xf backbone-0.1.0-windows-x64.zip
+curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.2.0/backbone-0.2.0-windows-x64.zip
+tar -xf backbone-0.2.0-windows-x64.zip
 cd Backbone
 .\backbone.exe          # shows what fits, downloads nothing
 .\backbone.exe start    # downloads the models and opens the page
@@ -37,9 +35,9 @@ cd Backbone
 Linux on an Intel or AMD processor, from Ubuntu 22.04 or Debian 12 on. Making pictures needs Ubuntu 24.04 or Debian 13:
 
 ```sh
-curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.1.0/backbone-0.1.0-linux-x64.tar.gz
-tar -xzf backbone-0.1.0-linux-x64.tar.gz
-cd backbone-0.1.0
+curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.2.0/backbone-0.2.0-linux-x64.tar.gz
+tar -xzf backbone-0.2.0-linux-x64.tar.gz
+cd backbone-0.2.0
 ./backbone               # shows what fits, downloads nothing
 ./backbone start         # downloads the models and opens the page
 ```

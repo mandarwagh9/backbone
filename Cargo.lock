@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-agents"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "hayro-interpret",
@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "backbone-agents",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-engines"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backbone-schemas",
  "backbone-store",
@@ -221,14 +221,14 @@ dependencies = [
 
 [[package]]
 name = "backbone-planner"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backbone-schemas",
 ]
 
 [[package]]
 name = "backbone-probe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ash",
  "backbone-schemas",
@@ -243,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-schemas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backbone-schemas",
  "sha2",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-tuner"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backbone-schemas",
  "serde",
