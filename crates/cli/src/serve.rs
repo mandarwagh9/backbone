@@ -464,8 +464,10 @@ fn router(app: App, door: Door) -> Router {
         .merge(desk::routes())
         .merge(now::routes())
         .merge(agents::routes())
-        .fallback(async || Answer::from(Failure(404, "Backbone has no such address".into())))
-        .method_not_allowed_fallback(async || Answer::from(Failure(405, "wrong HTTP method".into())))
+        .fallback(async |r: Request| refuse(r, Failure(404, "Backbone has no such address".into())).await)
+        .method_not_allowed_fallback(async |r: Request| {
+            refuse(r, Failure(405, "wrong HTTP method".into())).await
+        })
         .layer(middleware::from_fn_with_state(door, admit))
         .with_state(app)
 }
@@ -488,6 +490,14 @@ fn page(kind: &'static str, content: impl Into<Body>) -> impl IntoResponse {
     (headers, content.into())
 }
 
+/// Refuses after the end of the request. A connection that is closed with unread bytes is reset, and the
+/// program at the other end may never see why. A long or slow request is not waited for.
+async fn refuse(request: Request, failure: Failure) -> Response {
+    let rest = axum::body::to_bytes(request.into_body(), 64 << 10);
+    let _ = tokio::time::timeout(Duration::from_secs(1), rest).await;
+    Answer::from(failure).into_response()
+}
+
 /// Any web page can send requests to this computer. Browsers always name the page in `Origin` when
 /// it posts to another site, and a page that disguises its own address as this one still has its
 /// own name in `Host`. Only Backbone's own page may name itself.
@@ -497,10 +507,10 @@ async fn admit(State(door): State<Door>, request: Request, next: Next) -> Respon
     let own = from_this_computer(headers, door.port) && (path == "/" || !from_another_page(headers));
     let locked = door.key.as_ref().filter(|_| !web::is_open(path));
     let mut response = if !own {
-        Answer::from(Failure(403, "Backbone does not answer other web pages".into())).into_response()
+        refuse(request, Failure(403, "Backbone does not answer other web pages".into())).await
     } else if locked.is_some_and(|key| !incoming::has_key(headers, key)) {
         let e = "this Backbone needs its key, as Authorization: Bearer KEY. It is in the file or variable that Backbone was started with";
-        let mut response = Answer::from(Failure(401, e.into())).into_response();
+        let mut response = refuse(request, Failure(401, e.into())).await;
         response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static(CHALLENGE));
         response
     } else {

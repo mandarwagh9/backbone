@@ -24,6 +24,7 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 - Qwen4 35B A3B was counted 10.7 to 20.3 GiB too large, because the engine reads one of its two files from the drive. It now fits on a card with 24 GB (`iq4_xs`, 22.3 GiB with 65,536 tokens), and the largest version takes 40.0 GiB with 131,072 tokens, where 0.1.0 says 59.4 GiB with 32,768.
 - The working memory of the engine grows by 4 KiB per token. The sums were up to 8% too high for short texts and up to 4.6% too low for 131,072 tokens. At 32,768 tokens they stay the same.
 - Requests with more than one instruction failed with the Qwen models.
+- A program with a wrong key or address could see a broken connection in place of the reason.
 
 ## [0.1.0] - 2026-12-29
 

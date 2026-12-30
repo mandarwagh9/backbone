@@ -89,9 +89,12 @@ jobs:
           backbone=$!
           for _ in $(seq 60); do curl -sf localhost:8643/backbone/status && break; sleep 1; done
           result=0
+          # What else the Mac is busy with, because both models were slow beside Safari.
+          (while sleep 15; do date +%T; ps -Aro %cpu,%mem,comm | head -7; done) > busy.txt &
+          busy=$!
           "$RUNNER_TEMP/venv/bin/python" crates/cli/web-dev/safari.py 8643 . || result=$?
-          cat page.txt
-          kill $backbone
+          kill $busy $backbone
+          cat page.txt busy.txt
           exit $result
 
       - name: Every part of the page, in the engine of Safari

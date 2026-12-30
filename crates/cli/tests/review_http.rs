@@ -314,6 +314,21 @@ fn with_a_key_only_the_page_itself_is_open() {
         }
     }
     assert_eq!(b.events(), "", "nothing was started");
+    // Python sends the head and the body apart. The refusal has to arrive all the same.
+    for (request, headers, status) in [
+        ("POST /v1/chat/completions", "", 401),
+        ("POST /v1/embeddings", right.as_str(), 404),
+        ("POST /v1/models", &right, 405),
+    ] {
+        let mut s = TcpStream::connect(("127.0.0.1", b.port)).unwrap();
+        let host = format!("Host: 127.0.0.1:{}\r\nConnection: close", b.port);
+        write!(s, "{request} HTTP/1.1\r\n{host}\r\n{headers}Content-Length: 5\r\n\r\n").unwrap();
+        thread::sleep(Duration::from_millis(100));
+        s.write_all(b"hello").unwrap();
+        let mut answer = String::new();
+        s.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with(&format!("HTTP/1.1 {status}")) && answer.ends_with('}'), "{answer}");
+    }
     assert!(b.ask("GET /v1/models", &right, "").unwrap().starts_with("HTTP/1.1 200"));
     assert!(b.ask(CHAT, &right, &hello).unwrap().contains("hello"));
     for file in ["/", "/core.mjs", "/logic.mjs", "/base.css", "/icon.svg", "/archivo.woff2"] {
