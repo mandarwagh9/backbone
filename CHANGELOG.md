@@ -11,6 +11,7 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 - Models can think before they answer: a setting in the chat, `run text --think`, and `reasoning_effort` in the API. The page and the API keep thoughts apart from the answer.
 - After a model has loaded for the first time, it has to answer a small question. If the answer is noise, Backbone tries another engine, the processor, and then another downloaded model.
 - "Also possible": a better mixture-of-experts model that would run with some of its experts in RAM. It never becomes the recommendation, because nobody has tried it on a graphics card with Backbone.
+- `backbone check --also-possible` tries that model on your card, and `check` now measures how long a GPU needs to read 4,000 tokens.
 - Two smaller versions of Qwen4 35B A3B (`iq3_xxs`, `iq4_xs`), for graphics cards with 24 GB and Macs with 32 GB.
 
 ### Changed

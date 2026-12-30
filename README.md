@@ -267,7 +267,7 @@ Two examples in plain Python, without any package to install, each with a check 
 
 With an older NVIDIA driver, or with `BACKBONE_NO_CUDA=1`, Backbone uses Vulkan. On Linux it always does for pictures on NVIDIA cards, because stable-diffusion.cpp has no CUDA build there. The guide has [the table by card](docs/user-guide.md#try-it-on-an-nvidia-card).
 
-If you have hardware from a row that says "never run", you can help. `backbone check` tries everything once with the small models and writes a report. Nothing is sent. Read it, then put it into a [hardware report](https://github.com/mandarwagh9/backbone/issues/new/choose).
+If you have hardware from a row that says "never run", you can help. `backbone check` tries everything once with the small models and writes a report. Nothing is sent. With a card of 8 to 16 GB and 32 GB of RAM, `backbone check --also-possible` says more: it tries Qwen4 35B A3B with a part of it in RAM, after a download of about 34 GiB. If a card with 12 GB writes at least 20 tokens per second and reads 4,000 tokens within 30 seconds, this becomes the recommendation. Read the report, then put it into a [hardware report](https://github.com/mandarwagh9/backbone/issues/new/choose).
 
 ## Speed
 

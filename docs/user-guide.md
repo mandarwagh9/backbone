@@ -114,7 +114,7 @@ This lists what each source said about your GPU's memory, which one Backbone use
 backbone check
 ```
 
-This asks first, downloads the two smallest models (1.32 GiB) if they are missing, and tries text, a question about a picture, and making a picture. The results go into `backbone-report.txt` with the hardware report. Nothing is sent. With `--recommended` it uses the models recommended for your computer, which can be large.
+This asks first, downloads the two smallest models (1.32 GiB) if they are missing, and tries text, a question about a picture, and making a picture. The results go into `backbone-report.txt` with the hardware report. Nothing is sent. With `--recommended` it uses the models recommended for your computer, which can be large. With `--also-possible` it tries the model that `backbone plan` lists under that name. On a GPU the report also says how long the model needs to read 4,000 tokens.
 
 ## Download models
 

@@ -28,6 +28,9 @@ pub struct Check {
     /// Try the recommended models, which can be large. Without it, the two smallest (1.33 GiB)
     #[arg(long)]
     recommended: bool,
+    /// Try the model that `backbone plan` lists under "Also possible", with a part of it in RAM. Large
+    #[arg(long, conflicts_with = "recommended")]
+    also_possible: bool,
     /// Do not ask before downloading
     #[arg(long)]
     yes: bool,
@@ -82,7 +85,16 @@ pub fn check(catalog: &Catalog, options: Check) -> Result<(), String> {
     let found = backbone_probe::detect(store.dir());
     let profile = &found.profile;
     let best = plan(profile, catalog, &models::drive(&store, catalog, profile, &found.live));
+    let offer = match (&best.offer, options.also_possible) {
+        (None, true) => {
+            return Err("`backbone plan` lists nothing under \"Also possible\" for this computer".into());
+        }
+        (offer, wanted) => offer.as_ref().filter(|_| wanted),
+    };
     let name = |a: Ability| {
+        if let (Some(offer), true) = (offer, a != Ability::Image) {
+            return format!("{}:{}", offer.model_id, offer.variant_id);
+        }
         let pick = best.pick(a).expect("a plan names a model for every ability");
         match (options.recommended, a) {
             (true, _) => format!("{}:{}", pick.model_id, pick.variant_id),
@@ -148,6 +160,10 @@ pub fn check(catalog: &Catalog, options: Check) -> Result<(), String> {
     for (way, title) in
         [(Way::Best, "Text"), (Way::Vulkan, "Text with the Vulkan engine"), (Way::Cpu, "Text on the CPU")]
     {
+        if way == Way::Cpu && offer.is_some() {
+            // Large, and what matters is the card.
+            continue;
+        }
         match text_step(catalog, &store, &text, way, title).transpose() {
             Some(result) => report.step(title, result)?,
             None if way == Way::Cpu => eprintln!("  already done, there is no GPU to compare with"),
@@ -219,6 +235,7 @@ fn two_engines(profile: &Profile, pick: &Pick) -> bool {
 
 struct Started {
     server: llama::Server,
+    on_gpu: bool,
     /// Where it runs, how long it took to load, and what Backbone remarked.
     about: String,
 }
@@ -279,20 +296,32 @@ fn start(
     if let Some(note) = choice.note {
         about += &format!("Note: {note}\n");
     }
-    Ok(Some(Started { server, about }))
+    Ok(Some(Started { server, on_gpu: !settings.devices.is_empty(), about }))
 }
 
 fn ask(server: &mut llama::Server, message: Value, limit: u32) -> Result<(String, String), String> {
     let start = Instant::now();
     let r = server.chat(&[message], Some(limit), &mut |_| {})?;
     let line = format!(
-        "{} tokens at {:.1} per second, {:.1} s to read the question, {:.1} s in all",
+        "{} tokens at {:.1} per second, {:.1} s to read {} tokens, {:.1} s in all",
         r.tokens,
         r.tokens_per_second,
         r.prompt_seconds,
+        r.prompt_tokens,
         start.elapsed().as_secs_f64()
     );
     Ok((r.text.trim().to_string(), line))
+}
+
+/// About 4,000 tokens to read, like a long file or the instructions of a coding agent.
+fn logbook() -> String {
+    let mut text = String::from("This is the logbook of a lighthouse. A question follows at the end.\n");
+    for day in 1..=160 {
+        let (wind, ships) = (day * 7 % 60, day * 13 % 30);
+        let lamp = if day == 97 { "went out" } else { "was lit" };
+        let _ = writeln!(text, "Day {day}: wind {wind} km/h, {ships} ships passed, the lamp {lamp}.");
+    }
+    text + "On which day did the lamp go out? Answer with the number."
 }
 
 fn text_step(
@@ -305,13 +334,21 @@ fn text_step(
     let Some(mut s) = start(catalog, store, name, Ability::Text, way, Some(title))? else { return Ok(None) };
     let mut out = s.about;
     // Short to see that it makes sense, then twice longer for the speed. The first run is slower.
-    for (question, limit) in [
-        ("What is the capital of France? Answer in one word.", 32),
-        ("Write a long story about a lighthouse keeper.", 128),
-        ("Describe in detail how bread is made, from the field to the table.", 128),
-    ] {
+    let mut questions = vec![
+        ("What is the capital of France? Answer in one word.".to_string(), 32),
+        ("Write a long story about a lighthouse keeper.".into(), 128),
+        ("Describe in detail how bread is made, from the field to the table.".into(), 128),
+    ];
+    if s.on_gpu {
+        questions.push((logbook(), 32));
+    }
+    for (question, limit) in questions {
         let (answer, speed) = ask(&mut s.server, json!({ "role": "user", "content": question }), limit)
             .map_err(|e| format!("{out}{e}"))?;
+        let question = match question.char_indices().nth(120) {
+            Some((at, _)) => format!("{} ...", &question[..at]),
+            None => question,
+        };
         if answer.is_empty() {
             return Err(format!("{out}The answer to {question:?} was empty."));
         }
@@ -549,7 +586,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("photo.png"), "mine").unwrap();
         let refused = |output: &str| {
-            let options = Check { recommended: false, yes: false, output: dir.join(output) };
+            let output = dir.join(output);
+            let options = Check { recommended: false, also_possible: false, yes: false, output };
             check(&crate::catalog(), options).unwrap_err()
         };
         let (beside, same) = (refused("photo.txt"), refused("other.png"));
