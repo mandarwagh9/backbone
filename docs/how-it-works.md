@@ -29,6 +29,15 @@ Small computers keep less back. On the laptop this is 8.90 - 1 - 0.75 = 7.15 GiB
 
 **3. How much does a model need?** Files + cache per token x tokens + working memory. For Qwen3.5 4B `q4_k_m` with 32,768 tokens that is 3.18 + 1.12 + 1.09 = 5.39 GiB. The cache per token comes from each model's `config.json`, with 4 KiB more that the engine needs for every token. The engine's own count confirms the sums for the six Qwen models at 8k, 32k and 128k tokens, and the working memory of the three smallest, SDXS and FLUX.2 klein was measured. The second file of Qwen4 35B A3B does not count, because the engine reads that table from the drive. [The catalog](../catalog/README.md) says where each number comes from.
 
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../design/models-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="../design/models-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="../design/models-dark.svg">
+  <img src="../design/models-light.svg" alt="Five sizes of Qwen in the laptop, and the GiB that stay free. 0.8B leaves 5.48, 2B leaves 4.10, and 4B leaves 1.76 and is picked. 9B is 1.30 over and 27B is 13.0 over, so both are too big.">
+</picture>
+
+Five sizes of Qwen in that laptop. Solid is memory in use, and the hole stays free. The tall part is what the laptop keeps for everything else. In 9B and 27B, the line shows where the room for models ends.
+
 **4. Is it fast enough?** On a processor or a GPU that shares RAM, a model has to reach about 8 tokens per second. The guess is 26 GB/s divided by the bytes that are read per token, and for mixture-of-experts models only the active part counts. Apple's chips have their own numbers, taken from [llama.cpp's list](https://github.com/ggml-org/llama.cpp/discussions/4167). A model that fits in a graphics card's own memory is not checked for speed.
 
 **5. Which one wins?** The best model that fits with 8k tokens, then the longest text up to 32k. A more precise file of the same model has to fit with 32k. Where memory is left over, the text may be longer, up to 128k: always on a graphics card with memory of its own, and in shared memory while the model takes at most half of the room. `--context TOKENS` sets the length yourself, and then only models that fit with it count. A better picture model is worth taking turns for, and a more precise file of the same one is not. "Best" is an [editorial ranking](../catalog/README.md#what-the-numbers-are-worth) by size and generation. Backbone has not benchmarked the models.

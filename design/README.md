@@ -16,7 +16,7 @@ Another computer or model gives another shape. Graphics cards are separate memor
 | `#000000` | Memory in use, and text, on white and on the light blue |
 | `#f0f6fc` | The same on GitHub's dark page |
 
-The pictures inside the README have no colour. Their holes are open and show the page. Red is only for problems, on the page in the browser.
+The drawings inside the documents have no colour. Their holes are open and show the page. Red is only for problems, on the page in the browser.
 
 ## Rules
 
@@ -38,9 +38,11 @@ Do not use the name smaller than 20 px high or the icon smaller than 16 px. The 
 | `header.svg`, `header-phone.svg` | Top of the README |
 | `icon.svg`, `icon.png` | Picture of the account or project |
 | `card.svg`, `card.png` | Preview of shared links, 1280 x 640 |
-| `models-*.svg` | Five models in the laptop. `models-phone-*` below 600 px |
+| `models-*.svg` | Five models in the laptop, for "How it works". `models-phone-*` below 600 px |
 | `computers-*.svg` | The laptop and a computer with four cards |
-| `demo.webp`, `demo-still.webp` | A recording of the page for the README, made on 25 December 2026 with version 0.1.0 on the laptop. The strip below the page says where waiting is shortened. The still picture is for people who have turned motion off |
+| `demo-light.webp`, `demo-dark.webp` | Recordings of the page for the README, made on 30 December 2026 with version 0.2.0 on the laptop, each in one take and in real time. They show Qwen3.5 0.8B and SDXS 512. The strip below the page says what is shown |
+| `page-light.webp`, `page-dark.webp` | The page with the models, for people who have turned motion off |
+| `red-panda.webp` | A picture that FLUX.2 klein 4B made on the laptop on 25 December 2026 in 175 seconds (seed 40007012), cut at the bottom |
 
 `draw.py` also writes the font, the icon and the name for the page in the browser (`crates/cli/src/web`). `card.png` and `icon.png` are rendered from the SVG files with a browser.
 
