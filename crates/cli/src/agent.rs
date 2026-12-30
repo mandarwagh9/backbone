@@ -354,7 +354,7 @@ fn describe(step: &Step) -> String {
 
 /// Sends a request in the public API's form, as any other program could through `backbone serve`.
 fn request(line: &llama::Line, body: &Value) -> Result<Value, String> {
-    let mut reply = line.forward(body)?;
+    let mut reply = line.forward("/v1/chat/completions", body)?;
     let mut text = String::new();
     reply.body.read_to_string(&mut text).map_err(|e| format!("the answer broke off ({e})"))?;
     choice(&text)

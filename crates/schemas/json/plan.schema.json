@@ -19,6 +19,17 @@
         "type": "string"
       }
     },
+    "offer": {
+      "description": "A better language model that this computer could hold in a way that nobody has tried. It is not\npart of `picks` or of `download_bytes`, and runs only when it is asked for.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pick"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "picks": {
       "description": "At most one pick per ability. Text and vision often name the same model.",
       "type": "array",
@@ -149,6 +160,12 @@
           "type": "boolean",
           "default": false
         },
+        "expert_layers_in_ram": {
+          "description": "This many layers of a mixture-of-experts model keep their experts in RAM, while the rest of it\nis on a graphics card.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "fits": {
           "description": "False when nothing fits and this is only the smallest model there is.",
           "type": "boolean"
@@ -175,6 +192,12 @@
         },
         "placement": {
           "$ref": "#/$defs/Placement"
+        },
+        "ram_bytes": {
+          "description": "The RAM for them, on top of `memory_bytes`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
         },
         "reason": {
           "description": "One sentence for the user.",

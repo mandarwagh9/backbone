@@ -80,7 +80,7 @@ const ANSWER = `A **mixture-of-experts** model has many small networks, and a ro
 | Model | In memory | Read per token |
 |:--|--:|--:|
 | Qwen3.8 27B | 16.3 GiB | 15.4 GiB |
-| Qwen4 35B A3B | 33.6 GiB | 3.1 GiB |
+| Qwen4 35B A3B | 24.4 GiB | 3.2 GiB |
 
 \`\`\`python
 def tokens_per_second(bandwidth, bytes_read):
@@ -456,7 +456,7 @@ function backbone(port) {
       : ANSWERS.find(([words]) => words.test(asked))?.[1] ?? ANSWER;
     // A call of a tool comes in pieces too.
     const words = (tool ? JSON.stringify(sample(tool.parameters)) : answer).match(schema || tool ? /.{1,4}/gs : /\s*\S+/g);
-    const count = Math.min(words.length, body.max_tokens ?? 2048);
+    const count = Math.min(words.length, body.max_tokens ?? 32768);
     const rate = 30 * s.speed;
     const call = tool && { id: "call-7Qm2", type: "function", function: { name: tool.name, arguments: "" } };
     const why = count < words.length ? "length" : tool ? "tool_calls" : "stop";
@@ -469,6 +469,12 @@ function backbone(port) {
     const chunk = (delta, finish_reason = null, more = {}) => events({ id: "chatcmpl-1", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: x.id, system_fingerprint: "b13603-stand-in", choices: [{ index: 0, delta, finish_reason }], ...more });
     await sleep(500 / s.speed);
     chunk({ role: "assistant", content: null });
+    const thoughts = body.reasoning_effort ? `The question is: ${asked} It asks for a short answer. I know this, so I can write it down.`.match(/\s*\S+/g) : [];
+    for (const word of thoughts) {
+      if (gone()) return;
+      chunk({ reasoning_content: word });
+      await sleep(1000 / rate);
+    }
     if (tool) chunk({ tool_calls: [{ index: 0, ...call }] });
     for (let i = 0; i < count && !gone(); i++) {
       if (s.breaks && i === 40) return response.destroy();

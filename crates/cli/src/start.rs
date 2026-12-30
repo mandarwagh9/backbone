@@ -56,6 +56,7 @@ enum Answer {
 }
 
 pub fn start(catalog: Catalog, options: Start) -> Result<(), String> {
+    options.serve.settle();
     let page = options.serve.page();
     if answers(options.serve.port()) {
         eprintln!("Backbone is already running. Its page is {page}");

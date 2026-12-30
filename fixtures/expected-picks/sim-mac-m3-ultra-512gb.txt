@@ -1,7 +1,7 @@
 budget    462.25 GiB: 462.3 GiB of the 512.0 GiB that the GPU shares with the system, with room kept for the driver and other programs
 loaded    Together, 292.12 GiB to download
-text      glm-5.3-flash q6_k_xl on gpu0, 300.43 GiB, context 32768, experimental
-vision    glm-5.3-flash q6_k_xl on gpu0, 300.43 GiB, context 32768, experimental
+text      glm-5.3-flash q6_k_xl on gpu0, 294.16 GiB, context 32768, experimental
+vision    glm-5.3-flash q6_k_xl on gpu0, 294.16 GiB, context 32768, experimental
 image     z-image-turbo bf16 on gpu0, 21.14 GiB, experimental
 note      Backbone has never run on a real Mac, only on a virtual one without a usable GPU. A model may fail to load.
 note      Not yet test-loaded by Backbone's makers: GLM-5.3-Flash (q6_k_xl), Z-Image-Turbo (bf16).

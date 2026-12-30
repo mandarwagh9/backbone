@@ -7,10 +7,10 @@ use crate::{
     models::{self, Display},
     paths,
     progress::say,
-    recommend, tune,
+    recommend, trust, tune,
 };
 use backbone_engines::{Release, diffusion, llama};
-use backbone_planner::{Options, expected_speed, plan, plan_now, pools};
+use backbone_planner::{Options, expected_speed, plan, plan_now, pools, too_slow, whole};
 use backbone_schemas::*;
 use backbone_store::{Progress, Store};
 use serde_json::{Value, json};
@@ -29,9 +29,12 @@ pub enum Run {
         /// Use this downloaded model, for example `qwen3.5-4b` or `qwen3.5-4b:q6_k`
         #[arg(long)]
         model: Option<String>,
-        /// Longest answer, in tokens
-        #[arg(long, default_value_t = 2048)]
-        max_tokens: u32,
+        /// Let the model think before it answers. Better for hard questions, and slower
+        #[arg(long)]
+        think: bool,
+        /// Longest answer, in tokens. Without it, an answer can be as long as the memory for text
+        #[arg(long)]
+        max_tokens: Option<u32>,
     },
     /// Ask a model about a picture
     Vision {
@@ -43,9 +46,9 @@ pub enum Run {
         /// Use this downloaded model, for example `qwen3.5-4b` or `qwen3.5-4b:q6_k`
         #[arg(long)]
         model: Option<String>,
-        /// Longest answer, in tokens
-        #[arg(long, default_value_t = 2048)]
-        max_tokens: u32,
+        /// Longest answer, in tokens. Without it, an answer can be as long as the memory for text
+        #[arg(long)]
+        max_tokens: Option<u32>,
     },
     /// Make a picture from a description
     Image {
@@ -65,7 +68,9 @@ pub enum Run {
 
 pub fn run(catalog: &Catalog, what: Run) -> Result<(), String> {
     match what {
-        Run::Text { prompt, model, max_tokens } => text(catalog, prompt, model.as_deref(), max_tokens),
+        Run::Text { prompt, model, think, max_tokens } => {
+            text(catalog, prompt, model.as_deref(), think, max_tokens)
+        }
         Run::Vision { image, prompt, model, max_tokens } => {
             let bytes =
                 std::fs::read(&image).map_err(|e| format!("could not read {}: {e}", image.display()))?;
@@ -80,7 +85,13 @@ pub fn run(catalog: &Catalog, what: Run) -> Result<(), String> {
     }
 }
 
-fn text(catalog: &Catalog, prompt: Option<String>, wanted: Option<&str>, limit: u32) -> Result<(), String> {
+fn text(
+    catalog: &Catalog,
+    prompt: Option<String>,
+    wanted: Option<&str>,
+    think: bool,
+    limit: Option<u32>,
+) -> Result<(), String> {
     let prompt = match prompt {
         None if !stdin().is_terminal() => {
             let mut input = String::new();
@@ -94,6 +105,8 @@ fn text(catalog: &Catalog, prompt: Option<String>, wanted: Option<&str>, limit: 
     }
 
     let (mut server, _) = load(catalog, Ability::Text, wanted)?;
+    // Beside the answer, so that `>` saves only the answer.
+    server.on_thought = think.then_some(|piece| eprint!("{piece}"));
     let mut messages: Vec<Value> = Vec::new();
     if let Some(prompt) = prompt {
         return answer(&mut server, &mut messages, question(&prompt), limit);
@@ -118,11 +131,18 @@ fn answer(
     server: &mut llama::Server,
     messages: &mut Vec<Value>,
     question: Value,
-    limit: u32,
+    limit: Option<u32>,
 ) -> Result<(), String> {
     messages.push(question);
     let mut out = stdout();
+    let mut thinking = server.on_thought.is_some();
+    if thinking {
+        eprintln!("Thinking ...");
+    }
     let reply = server.chat(messages, limit, &mut |piece| {
+        if std::mem::take(&mut thinking) {
+            eprintln!("\n");
+        }
         // A closed pipe, as with `| head`, is no reason to fail.
         let _ = out.write_all(piece.as_bytes()).and_then(|()| out.flush());
     })?;
@@ -142,7 +162,7 @@ fn summary(r: &llama::Reply) -> String {
     }
     s += &format!(", {:.1} s to read the question", r.prompt_seconds);
     if r.cut_off {
-        s += ", cut off at the token limit";
+        s += ", cut off at the longest length";
     }
     s
 }
@@ -171,14 +191,15 @@ pub fn engine_devices(
 fn on_cpu_instead(profile: &Profile, pick: &Pick, gpu: &str, free_ram: u64) -> Result<(), String> {
     let live = LiveState { ram_available_bytes: free_ram, ..Default::default() };
     let ram = pools(profile).pop().expect("the CPU is always there").limited_to(&live).total();
-    if pick.memory_bytes <= ram {
+    let need = pick.memory_bytes + pick.ram_bytes;
+    if need <= ram {
         return Ok(());
     }
     Err(format!(
         "the engine cannot use {gpu}, and {}:{} is too large for the CPU: it needs about {}, and {} of RAM is free for models right now. Choose a smaller model with --model",
         pick.model_id,
         pick.variant_id,
-        gib(pick.memory_bytes),
+        gib(need),
         gib(ram)
     ))
 }
@@ -197,13 +218,25 @@ pub fn load(
 ) -> Result<(llama::Server, u32), String> {
     let store = Store::new(paths::models());
     let found = backbone_probe::detect(store.dir());
-    let choice = choose(catalog, &found.profile, &found.live, ability, |v| store.has(v), wanted)?;
-    if let Some(note) = &choice.note {
-        eprintln!("{note}");
+    let has =
+        |m: &Model, v: &Variant| store.has(v) && (wanted.is_some() || !trust::is_left_out(&m.id, &v.id));
+    loop {
+        let choice = choose(catalog, &found.profile, &found.live, ability, has, wanted)
+            // When nothing else is there, the failure is what counts.
+            .map_err(|why| trust::last_reason().unwrap_or(why))?;
+        if let Some(note) = &choice.note {
+            eprintln!("{note}");
+        }
+        let pick = &choice.pick;
+        let mostly_text = pick.ability == Ability::Text;
+        match start(catalog, &store, &found.profile, pick, 1, mostly_text) {
+            Ok(server) => return Ok((server, context_tokens(pick))),
+            Err(e) if wanted.is_none() && trust::is_left_out(&pick.model_id, &pick.variant_id) => {
+                say(format_args!("{e}. Looking for another model."));
+            }
+            Err(e) => return Err(e),
+        }
     }
-    let mostly_text = choice.pick.ability == Ability::Text;
-    let server = start(catalog, &store, &found.profile, &choice.pick, 1, mostly_text)?;
-    Ok((server, context_tokens(&choice.pick)))
 }
 
 pub fn context_tokens(pick: &Pick) -> u32 {
@@ -221,17 +254,55 @@ pub fn start(
     parallel: u32,
     mostly_text: bool,
 ) -> Result<llama::Server, String> {
-    let (server, _) = engine::with_second_try(profile, pick, |cuda| {
-        match prepare(catalog, store, profile, pick, cuda) {
-            Ok((engine, settings)) => {
-                let server = start_on(&engine, settings, catalog, profile, pick, parallel, mostly_text);
-                (engine.release.cuda, server)
+    let started = |pick: &Pick| {
+        let (server, _) = engine::with_second_try(profile, pick, |cuda| {
+            match prepare(catalog, store, profile, pick, cuda) {
+                Ok((engine, settings)) => {
+                    let server = start_on(&engine, settings, catalog, profile, pick, parallel, mostly_text);
+                    (engine.release.cuda, server)
+                }
+                // An engine that could not be installed is a matter of the drive or the network.
+                Err(e) => (false, Err(e)),
             }
-            // An engine that could not be installed is a matter of the drive or the network.
-            Err(e) => (false, Err(e)),
-        }
-    });
-    server
+        });
+        server
+    };
+    let mut result = match garbled_on_card(catalog, profile, pick) {
+        // It failed earlier, and the processor can do it.
+        Some(on_cpu) => started(&on_cpu),
+        None => started(pick),
+    };
+    if let Err(why) = &result
+        && !trust::garbled(pick, false)
+        && let Some(on_cpu) = garbled_on_card(catalog, profile, pick)
+    {
+        say(format_args!("{why}. Trying it on the CPU ..."));
+        result = started(&on_cpu);
+    }
+    if let Err(why) = &result
+        && (trust::garbled(pick, true) || trust::garbled(pick, false))
+    {
+        trust::leave_out(pick, why);
+    }
+    result
+}
+
+/// The same model on the processor, when its answers on the graphics card made no sense, and the
+/// processor has the memory and the speed for it.
+fn garbled_on_card(catalog: &Catalog, profile: &Profile, pick: &Pick) -> Option<Pick> {
+    if pick.placement == Placement::Cpu || !trust::garbled(pick, true) {
+        return None;
+    }
+    let variant = catalog.model(&pick.model_id)?.variant(&pick.variant_id)?;
+    let quick = !too_slow(expected_speed(profile, &Placement::Cpu, variant));
+    let fits = || on_cpu_instead(profile, pick, "", guard::free_ram().unwrap_or(0)).is_ok();
+    (quick && fits()).then(|| Pick {
+        placement: Placement::Cpu,
+        memory_bytes: pick.memory_bytes + pick.ram_bytes,
+        expert_layers_in_ram: 0,
+        ram_bytes: 0,
+        ..pick.clone()
+    })
 }
 
 fn start_on(
@@ -244,19 +315,21 @@ fn start_on(
     mostly_text: bool,
 ) -> Result<llama::Server, String> {
     settings.parallel = parallel;
+    let place = placed(pick, &settings.devices);
     let tuned = match mostly_text {
-        true => {
-            let place = placed(pick, &settings.devices);
-            tune::record(profile, &place, &pick.model_id, &pick.variant_id, engine.release)
-        }
+        true => tune::record(profile, &place, pick, engine.release),
         false => None,
     };
     if let Some(r) = &tuned {
         settings = tune::apply(&settings, &r.setup);
     }
-    let place = match settings.devices.is_empty() {
-        true => "the CPU".into(),
-        false => recommend::place(&pick.placement, profile),
+    let (place, at) = match settings.devices.is_empty() {
+        true => (Placement::Cpu, "the CPU".into()),
+        false => (place, recommend::place(&pick.placement, profile)),
+    };
+    let split = match (&place, pick.expert_layers_in_ram) {
+        (Placement::Cpu, _) | (_, 0) => String::new(),
+        (_, layers) => format!(" and {layers} layers of experts in RAM"),
     };
     let name = recommend::name(catalog, &pick.model_id, &pick.variant_id);
     let state = match (mostly_text, &tuned) {
@@ -264,8 +337,11 @@ fn start_on(
         (true, None) => ", not tuned yet",
         _ => "",
     };
-    say(format_args!("Loading {name} on {place}{state} ..."));
-    llama::Server::start(&engine.program, &settings, &paths::logs().join("llama-server.log"))
+    say(format_args!("Loading {name} on {at}{split}{state} ..."));
+    let log = paths::logs().join("llama-server.log");
+    let mut server = llama::Server::start(&engine.program, &settings, &log)?;
+    trust::check(&mut server, profile, &place, pick, engine.release)?;
+    Ok(server)
 }
 
 /// Installs the engine if needed. Returns it with the planner's settings for a model. Without `cuda` it
@@ -290,6 +366,9 @@ pub fn prepare(
         projector: file(FileRole::VisionProjector).filter(|_| pick.ability == Ability::Vision),
         context_tokens: context_tokens(pick),
         devices: engine.devices.clone(),
+        expert_layers_in_ram: pick.expert_layers_in_ram,
+        expert_cache: false,
+        table_on_drive: variant.parts.as_ref().is_some_and(|p| p.on_drive_bytes > 0),
         threads: None,
         parallel: 1,
     };
@@ -369,20 +448,73 @@ pub struct Choice {
     pub note: Option<String>,
 }
 
+/// The catalog without the versions with this ability that `keep` turns down.
+fn only(catalog: &Catalog, ability: Ability, keep: impl Fn(&Model, &Variant) -> bool) -> Catalog {
+    let mut out = catalog.clone();
+    out.models.retain_mut(|m| {
+        if !m.abilities.contains(&ability) {
+            // The planner always looks for both kinds.
+            return true;
+        }
+        let whole = m.clone();
+        m.variants.retain(|v| keep(&whole, v));
+        !m.variants.is_empty()
+    });
+    out
+}
+
+/// Which of the language models that `has` allows Backbone would load with other programs closed, and
+/// how many tokens of text it would hold. `None` for pictures, and when none of them fits.
+pub fn longest_text(
+    catalog: &Catalog,
+    profile: &Profile,
+    ability: Ability,
+    has: impl Fn(&Model, &Variant) -> bool,
+) -> Option<(String, u32)> {
+    let some = only(catalog, ability, has);
+    if ability == Ability::Image || !some.models.iter().any(|m| m.abilities.contains(&ability)) {
+        return None;
+    }
+    let options =
+        Options { any_speed: true, any_share: true, context: models::context(), ..Default::default() };
+    let plan = plan(profile, &some, &options);
+    let pick = plan.pick(ability).filter(|p| p.fits).or(plan.offer.as_ref())?;
+    Some((format!("{}:{}", pick.model_id, pick.variant_id), pick.context_tokens?))
+}
+
 /// The best downloaded model with this ability for the memory that is free now, or the one asked for.
 pub fn choose(
     catalog: &Catalog,
     profile: &Profile,
     live: &LiveState,
     ability: Ability,
-    has: impl Fn(&Variant) -> bool,
+    has: impl Fn(&Model, &Variant) -> bool,
     wanted: Option<&str>,
 ) -> Result<Choice, String> {
-    let options = Options { image_alone: ability == Ability::Image, ..Default::default() };
+    let options = Options {
+        image_alone: ability == Ability::Image,
+        // Whoever names a model may fill the RAM with it.
+        any_share: wanted.is_some(),
+        context: models::context(),
+        ..Default::default()
+    };
     let kind = if ability == Ability::Image { "image" } else { "language" };
     let best = plan(profile, catalog, &options);
     let best = best.pick(ability).expect("a plan names a model for every ability");
     let best_name = recommend::name(catalog, &best.model_id, &best.variant_id);
+
+    // The one that would start with the memory that is free now, when it is not the recommended one.
+    let smaller = || {
+        let now = plan_now(profile, live, catalog, &options);
+        let now = now.pick(ability).expect("a plan names a model for every ability");
+        match now.fits && (&now.model_id, &now.variant_id) != (&best.model_id, &best.variant_id) {
+            true => format!(
+                "\nWith the memory that is free now, a smaller one would start: backbone pull {}:{}",
+                now.model_id, now.variant_id
+            ),
+            false => String::new(),
+        }
+    };
 
     let (wanted_model, wanted_variant) = match wanted {
         None => (None, None),
@@ -394,42 +526,36 @@ pub fn choose(
             (Some(&model.id), name.contains(':').then_some(&variant.id))
         }
     };
-    let mut usable = catalog.clone();
-    usable.models.retain_mut(|m| {
-        if !m.abilities.contains(&ability) {
-            // The planner always looks for both kinds.
-            return true;
-        }
-        m.variants.retain(|v| has(v) && wanted_variant.is_none_or(|w| *w == v.id));
-        !m.variants.is_empty() && wanted_model.is_none_or(|w| *w == m.id)
+    let usable = only(catalog, ability, |m, v| {
+        has(m, v) && wanted_model.is_none_or(|w| *w == m.id) && wanted_variant.is_none_or(|w| *w == v.id)
     });
     if !usable.models.iter().any(|m| m.abilities.contains(&ability)) {
         return Err(match wanted {
             Some(name) => format!("{name} is not downloaded. Get it with: backbone pull {name}"),
             None => {
-                let now = plan_now(profile, live, catalog, &options);
-                let now = now.pick(ability).expect("a plan names a model for every ability");
-                let mut text =
-                    format!("no {kind} model is downloaded. Get {best_name} with: backbone pull {ability}");
-                if now.fits && (&now.model_id, &now.variant_id) != (&best.model_id, &best.variant_id) {
-                    text += &format!(
-                        "\nWith the memory that is free now, a smaller one would start: backbone pull {}:{}",
-                        now.model_id, now.variant_id
-                    );
-                }
-                text
+                format!(
+                    "no {kind} model is downloaded. Get {best_name} with: backbone pull {ability}{}",
+                    smaller()
+                )
             }
         });
     }
 
     let mut now = plan_now(profile, live, &usable, &options);
     let fits = |p: &Plan| p.pick(ability).is_some_and(|k| k.fits);
-    let mut too_slow = false;
+    // Partly in RAM, or in most of it. For a model that was asked for, or when nothing else fits.
+    let offer = now.offer.take().filter(|_| ability != Ability::Image && (wanted.is_some() || !fits(&now)));
+    if let Some(offer) = offer {
+        let name = recommend::name(catalog, &offer.model_id, &offer.variant_id);
+        let note = format!("{name}: {} Backbone's makers have not tried it like this.", offer.reason);
+        return Ok(Choice { pick: Pick { ability, ..offer }, note: Some(note) });
+    }
+    let mut only_slow = false;
     if !fits(&now) {
         // The memory may be enough, and only the speed is not.
         let patient = plan_now(profile, live, &usable, &Options { any_speed: true, ..options.clone() });
-        too_slow = fits(&patient);
-        if too_slow {
+        only_slow = fits(&patient);
+        if only_slow {
             now = patient;
         }
     }
@@ -444,17 +570,27 @@ pub fn choose(
             pick.placement = p.placement.clone();
         }
     }
-    let slow = if too_slow {
-        let speed = expected_speed(profile, &pick.placement, model, variant);
-        Some(format!("it would write only about {speed:.0} tokens per second here (estimate)"))
+    let slow = if only_slow {
+        let speed = expected_speed(profile, &pick.placement, variant);
+        Some(format!("it would write only about {:.0} tokens per second here (estimate)", whole(speed)))
     } else if pick.placement == Placement::Cpu && needs_gpu && pick.memory_bytes <= now.budget.bytes {
         Some("a picture would take many minutes without a GPU".to_string())
     } else {
         None
     };
-    let has_best = catalog.model(&best.model_id).and_then(|m| m.variant(&best.variant_id)).is_some_and(&has);
+    let has_best =
+        catalog.model(&best.model_id).is_some_and(|m| m.variant(&best.variant_id).is_some_and(|v| has(m, v)));
     let name = recommend::name(catalog, &pick.model_id, &pick.variant_id);
+    let is_best = (&pick.model_id, &pick.variant_id) == (&best.model_id, &best.variant_id);
     if let Some(why) = slow.as_ref().filter(|_| wanted.is_none()) {
+        if is_best && only_slow {
+            // Backbone told the user to get it, so it answers.
+            let room = "Close other programs to give it the graphics card back.";
+            return Ok(Choice {
+                pick,
+                note: Some(format!("{name} will be slow: {why}. {room}{}", smaller())),
+            });
+        }
         let better = match has_best {
             true => format!("Close other programs to make room for {best_name}"),
             false => format!("Get {best_name} with: backbone pull {ability}"),
@@ -467,11 +603,13 @@ pub fn choose(
     let budget = format!("it needs about {}, and {}", gib(pick.memory_bytes), now.budget.explanation);
     if !pick.fits && wanted.is_none() {
         return Err(format!(
-            "{name} is the smallest downloaded model, but {budget}. Close other programs, or try anyway with: --model {}:{}",
-            pick.model_id, pick.variant_id
+            "{name} is the smallest downloaded model, but {budget}. Close other programs{}, or try anyway with: --model {}:{}{}",
+            if options.context.is_some() { ", choose a smaller --context" } else { "" },
+            pick.model_id,
+            pick.variant_id,
+            smaller()
         ));
     }
-    let is_best = (&pick.model_id, &pick.variant_id) == (&best.model_id, &best.variant_id);
     let note = if let Some(why) = slow {
         Some(format!("{name} will be slow: {why}."))
     } else if !pick.fits {
@@ -505,7 +643,14 @@ mod tests {
         let live =
             LiveState { ram_available_bytes: (free_gib * (1u64 << 30) as f64) as u64, ..Default::default() };
         let have: Vec<&Variant> = have.iter().map(|n| models::by_name(&catalog, n).unwrap().1).collect();
-        choose(&catalog, &Profile::from_json(laptop).unwrap(), &live, ability, |v| have.contains(&v), wanted)
+        choose(
+            &catalog,
+            &Profile::from_json(laptop).unwrap(),
+            &live,
+            ability,
+            |_, v| have.contains(&v),
+            wanted,
+        )
     }
 
     fn id(c: &Choice) -> String {
@@ -567,6 +712,61 @@ mod tests {
         assert!(named.unwrap().2.unwrap().contains("will be slow: it would write only about 5 tokens"));
     }
 
+    #[test]
+    fn a_model_that_is_partly_in_ram_runs_when_it_is_asked_for() {
+        let profile = simulated(include_str!("../../../fixtures/profiles/sim-gpu-12gb.json"));
+        let catalog = crate::catalog();
+        let live = |card: u64, ram: u64| LiveState {
+            ram_available_bytes: ram << 30,
+            disk_free_bytes: None,
+            device_free_bytes: [("gpu0".to_string(), card << 30)].into(),
+        };
+        let have = |_: &Model, v: &Variant| v.id == "q4_k_m";
+        let c = |live, wanted| choose(&catalog, &profile, &live, Ability::Vision, have, wanted);
+        let usual = c(live(12, 28), None).unwrap();
+        assert_eq!((usual.pick.model_id.as_str(), usual.pick.ram_bytes), ("qwen3.5-9b", 0));
+
+        let named = c(live(12, 28), Some("qwen4-35b-a3b")).unwrap();
+        let (layers, note) = (named.pick.expert_layers_in_ram, named.note.unwrap());
+        assert!(layers > 20 && named.pick.ram_bytes > 10 << 30, "{:?}", named.pick);
+        assert_eq!(named.pick.ability, Ability::Vision);
+        assert!(note.contains("of its 40 layers in RAM") && note.contains("not tried"), "{note}");
+        // Another program holds a part of the card, so more goes into RAM.
+        let less = c(live(9, 28), Some("qwen4-35b-a3b")).unwrap();
+        assert!(less.pick.expert_layers_in_ram > layers, "{:?}", less.pick);
+        // Without the RAM for it, there is no such way.
+        let none = c(live(12, 12), Some("qwen4-35b-a3b")).unwrap();
+        assert!(!none.pick.fits && none.pick.ram_bytes == 0, "{:?}", none.pick);
+    }
+
+    /// Other programs took a part of the card after the download.
+    #[test]
+    fn an_8_gb_card_that_is_partly_taken() {
+        let profile = simulated(include_str!("../../../fixtures/profiles/sim-gpu-8gb.json"));
+        let catalog = crate::catalog();
+        let own = models::by_name(&catalog, "qwen3.5-4b:q6_k").unwrap().1;
+        let choice = |on_card: u64, ram: u64| {
+            let live = LiveState {
+                ram_available_bytes: ram << 30,
+                disk_free_bytes: None,
+                device_free_bytes: [("gpu0".to_string(), on_card << 20)].into(),
+            };
+            choose(&catalog, &profile, &live, Ability::Text, |_, v| v == own, None)
+        };
+        let c = choice(7168, 20).unwrap();
+        assert_eq!((c.pick.context_tokens, c.note), (Some(32_768), None));
+        let c = choice(6656, 20).unwrap();
+        assert_eq!((c.pick.context_tokens, c.note), (Some(16_384), None), "a shorter text still fits");
+        // The recommended model is there, so it answers, and says what would make it faster.
+        let c = choice(5120, 20).unwrap();
+        let note = c.note.unwrap();
+        assert_eq!(c.pick.placement, Placement::Cpu);
+        assert!(note.contains("will be slow") && note.contains("Close other programs"), "{note}");
+        assert!(note.contains("backbone pull qwen3.5-4b:q4_k_m"), "{note}");
+        let e = choice(5120, 5).unwrap_err();
+        assert!(e.contains("Close other programs") && e.contains("backbone pull qwen3.5-"), "{e}");
+    }
+
     fn simulated(text: &str) -> Profile {
         Profile::from_json(text).unwrap()
     }
@@ -580,7 +780,7 @@ mod tests {
             device_free_bytes: [("gpu0".to_string(), 110 << 30)].into(),
         };
         let wanted = Some("qwen3.8-27b:q4_k_m");
-        let c = choose(&crate::catalog(), &profile, &live, Ability::Text, |_| true, wanted).unwrap();
+        let c = choose(&crate::catalog(), &profile, &live, Ability::Text, |_, _| true, wanted).unwrap();
         assert_eq!(c.pick.placement, Placement::Gpu { devices: vec!["gpu0".into()] });
         assert!(c.pick.fits && c.note.unwrap().contains("will be slow"));
     }
@@ -591,7 +791,7 @@ mod tests {
         let live = LiveState { ram_available_bytes: 50 << 30, ..Default::default() };
         let catalog = crate::catalog();
         let flux = models::by_name(&catalog, "flux.2-klein-4b").unwrap().1;
-        let c = |wanted| choose(&catalog, &profile, &live, Ability::Image, |v| v == flux, wanted);
+        let c = |wanted| choose(&catalog, &profile, &live, Ability::Image, |_, v| v == flux, wanted);
         let e = c(None).unwrap_err();
         assert!(e.contains("many minutes without a GPU") && e.contains("backbone pull image"), "{e}");
         assert!(c(Some("flux.2-klein-4b")).unwrap().note.unwrap().contains("will be slow"));
@@ -624,7 +824,8 @@ mod tests {
             device_free_bytes: [("gpu0".to_string(), 1 << 30), ("gpu1".to_string(), 23 << 30)].into(),
         };
         let wanted = Some("qwen3.5-9b");
-        let pick = choose(&crate::catalog(), &profile, &live, Ability::Text, |_| true, wanted).unwrap().pick;
+        let pick =
+            choose(&crate::catalog(), &profile, &live, Ability::Text, |_, _| true, wanted).unwrap().pick;
         assert_eq!(pick.placement, Placement::Gpu { devices: vec!["gpu1".into()] });
         let engine: Vec<(String, String)> =
             profile.devices.iter().enumerate().map(|(i, d)| (format!("Vulkan{i}"), d.name.clone())).collect();

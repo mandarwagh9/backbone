@@ -111,6 +111,8 @@ test("settings", () => {
   assert.deepEqual(tree.number("0,5", { ...field, whole: false }), { value: 0.5 });
   const c = { model: "x:q4", settings: { temperature: 0, seed: 5, instructions: "Be brief", max_tokens: 4000 } };
   assert.deepEqual(tree.bodyOf(c), { model: "x:q4", temperature: 0, max_tokens: 4000, seed: 5 });
+  assert.equal(tree.bodyOf({ settings: { think: true } }).reasoning_effort, "medium");
+  assert.deepEqual(tree.differences({ settings: { think: true } }), ["thinks first"]);
   assert.deepEqual(tree.differences(c), ["own instructions", "temperature 0", "at most 4,000 tokens", "seed 5"]);
 });
 

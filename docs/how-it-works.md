@@ -27,11 +27,13 @@ GPU gpu0: Intel(R) Arc(TM) Graphics
 
 Small computers keep less back. On the laptop this is 8.90 - 1 - 0.75 = 7.15 GiB.
 
-**3. How much does a model need?** Files + cache per token x tokens + working memory. For Qwen3.5 4B `q4_k_m` with 32,768 tokens that is 3.18 + 1.00 + 1.21 = 5.39 GiB. The cache per token comes from each model's `config.json`. The working memory is measured for the three smallest Qwen models, SDXS and FLUX.2 klein, and an estimate for the others. [The catalog](../catalog/README.md) says where each number comes from.
+**3. How much does a model need?** Files + cache per token x tokens + working memory. For Qwen3.5 4B `q4_k_m` with 32,768 tokens that is 3.18 + 1.12 + 1.09 = 5.39 GiB. The cache per token comes from each model's `config.json`, with 4 KiB more that the engine needs for every token. The engine's own count confirms the sums for the six Qwen models at 8k, 32k and 128k tokens, and the working memory of the three smallest, SDXS and FLUX.2 klein was measured. The second file of Qwen4 35B A3B does not count, because the engine reads that table from the drive. [The catalog](../catalog/README.md) says where each number comes from.
 
 **4. Is it fast enough?** On a processor or a GPU that shares RAM, a model has to reach about 8 tokens per second. The guess is 26 GB/s divided by the bytes that are read per token, and for mixture-of-experts models only the active part counts. Apple's chips have their own numbers, taken from [llama.cpp's list](https://github.com/ggml-org/llama.cpp/discussions/4167). A model that fits in a graphics card's own memory is not checked for speed.
 
-**5. Which one wins?** The best model that fits with 8k tokens, then the longest text up to 32k. A more precise file of the same model has to fit with 32k. A better picture model is worth taking turns for, and a more precise file of the same one is not. "Best" is an [editorial ranking](../catalog/README.md#what-the-numbers-are-worth) by size and generation. Backbone has not benchmarked the models.
+**5. Which one wins?** The best model that fits with 8k tokens, then the longest text up to 32k. A more precise file of the same model has to fit with 32k. Where memory is left over, the text may be longer, up to 128k: always on a graphics card with memory of its own, and in shared memory while the model takes at most half of the room. `--context TOKENS` sets the length yourself, and then only models that fit with it count. A better picture model is worth taking turns for, and a more precise file of the same one is not. "Best" is an [editorial ranking](../catalog/README.md#what-the-numbers-are-worth) by size and generation. Backbone has not benchmarked the models.
+
+**6. Is there a better one with a catch?** A mixture-of-experts model can keep some of its experts in RAM. When such a model is better than the pick and fits in this way, Backbone shows it under "Also possible", with the number of layers and the RAM they take. It never becomes the pick by itself, because no maker of Backbone has run it like that on a graphics card.
 
 Before it loads a model, Backbone looks at the memory that is free at that moment. If other programs hold too much, it takes a smaller model that you have, and says so.
 
@@ -41,7 +43,7 @@ Before it loads a model, Backbone looks at the memory that is free at that momen
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../design/computers-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="../design/computers-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="../design/computers-dark.svg">
-  <img src="../design/computers-light.svg" alt="The laptop and a simulated computer with four graphics cards, on one scale. GLM-5.3-Flash uses 289.4 GiB on the four cards, and 70.0 GiB stay free. 525.9 GiB are not used for models.">
+  <img src="../design/computers-light.svg" alt="The laptop and a simulated computer with four graphics cards, on one scale. GLM-5.3-Flash uses 283.2 GiB on the four cards, and 76.3 GiB stay free. 525.9 GiB are not used for models.">
 </picture>
 
 The laptop and a simulated computer with four cards, on one scale. Solid is memory in use, and the hole stays free. Each card is separate memory, so each has its own hole.
@@ -63,6 +65,8 @@ When two models do not fit together, they take turns in memory. `backbone plan -
 - The engines are programs of their own. If one crashes, Backbone goes on and starts it again with the next request. If Backbone is killed, the engine ends too.
 - The questions to Vulkan and `nvidia-smi` run in child processes with a limit of 10 seconds, so a broken driver cannot take Backbone down.
 - With a CUDA engine that fails, Backbone says so and tries the Vulkan one once.
+- A model that has never run on this computer answers a small question before its first real one. Some faults of drivers and engines give noise and no error. Then Backbone tries the other engine, the processor, and another model that you have, in this order, and says what it did. A model that passed is not asked again until the engine changes.
+- The program that asks chooses the form: `/v1/chat/completions`, `/v1/responses` or `/v1/messages`. Backbone reads the request, refuses what the engine would drop without a word (such as documents), joins several instructions into one, and puts the parts of a streamed `/v1/messages` answer in order.
 - `LLAMA_...` variables that are left over in your environment are not passed on, so they cannot change a result.
 
 ## The settings for the engines

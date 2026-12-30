@@ -59,8 +59,16 @@ pub fn alone(profile: &Profile, catalog: &Catalog, model: &Model, variant: &Vari
         m.variants.retain(|v| v.id == variant.id);
         m.id == model.id
     });
-    let options = Options { image_alone: ability == Ability::Image, any_speed: true, ..Default::default() };
-    plan(profile, &only, &options).pick(ability).cloned()
+    let options = Options {
+        image_alone: ability == Ability::Image,
+        any_speed: true,
+        any_share: true,
+        ..Default::default()
+    };
+    let plan = plan(profile, &only, &options);
+    // With part of it in RAM, where it would not fit otherwise or be slow.
+    let offer = plan.offer.clone().map(|p| Pick { ability, ..p });
+    offer.or_else(|| plan.pick(ability).cloned())
 }
 
 fn in_place(d: &Device, place: &Placement) -> bool {

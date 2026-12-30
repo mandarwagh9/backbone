@@ -1,8 +1,9 @@
 budget    57.60 GiB: 57.6 GiB of RAM, with room kept for other programs
-loaded    Together, 48.92 GiB to download
-text      qwen4-35b-a3b q6_k on cpu, 50.96 GiB, context 32768
-          passed over qwen4-35b-a3b q8_0: needs about 59.4 GiB
-vision    qwen4-35b-a3b q6_k on cpu, 50.96 GiB, context 32768
+loaded    Together, 34.24 GiB to download
+text      qwen4-35b-a3b q4_k_m on cpu, 24.44 GiB, context 32768
+          passed over qwen4-35b-a3b q6_k: would write only about 7 tokens per second (estimate)
+vision    qwen4-35b-a3b q4_k_m on cpu, 24.44 GiB, context 32768
 image     sdxs-512 q8_0 on cpu, 1.01 GiB
           passed over flux.2-klein-4b q2_k: would take too long without a GPU
-note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q6_k).
+note      Qwen4 35B A3B reads a table of 10.7 GiB from the drive while it writes, so its files belong on an SSD.
+note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q4_k_m).

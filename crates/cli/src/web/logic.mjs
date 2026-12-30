@@ -88,9 +88,9 @@ export async function get(url, signal) {
 /**
  * Asks and hands over the answer in pieces. Returns why the answer ended: "stop", "length", or
  * null when it broke off. `body` holds more for the request, such as a model. `onEvent` gets every
- * event; the last one has `timings`.
+ * event; the last one has `timings`. `onThought` gets what the model thinks before it answers.
  */
-export async function chat(base, messages, signal, onText, { body, onEvent } = {}) {
+export async function chat(base, messages, signal, onText, { body, onEvent, onThought } = {}) {
   const response = await post(base + "/v1/chat/completions", { messages, stream: true, ...body }, signal);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -114,6 +114,7 @@ export async function chat(base, messages, signal, onText, { body, onEvent } = {
       if (event.error) throw new Problem(problemWords(500, data), 500, event.error.type);
       onEvent?.(event);
       const choice = event.choices?.[0];
+      if (choice?.delta?.reasoning_content) onThought?.(choice.delta.reasoning_content);
       if (choice?.delta?.content) onText(choice.delta.content);
       end = choice?.finish_reason ?? end;
     }

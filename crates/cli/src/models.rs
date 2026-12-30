@@ -7,6 +7,7 @@ use backbone_store::{Progress, Store};
 use std::{
     io::{IsTerminal, Write, stderr},
     path::PathBuf,
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -63,6 +64,26 @@ pub fn by_name<'a>(catalog: &'a Catalog, name: &str) -> Result<(&'a Model, &'a V
     })
 }
 
+/// The length of text that the person asked for with `--context`. It holds for the whole program, also
+/// for the plan that the page shows.
+static CONTEXT: OnceLock<u32> = OnceLock::new();
+
+/// To be called once, before anything is planned.
+pub fn set_context(tokens: Option<u32>) {
+    if let Some(tokens) = tokens {
+        let _ = CONTEXT.set(tokens);
+    }
+}
+
+/// From the least that a chat can live with to the most that a model in the catalog can read.
+pub fn context_range() -> impl clap::builder::TypedValueParser<Value = u32> {
+    clap::value_parser!(u32).range(4096..=262_144)
+}
+
+pub fn context() -> Option<u32> {
+    CONTEXT.get().copied()
+}
+
 /// Planner options for the drive that holds the models. What is already there counts for a model, and
 /// the engines that are still missing take their share.
 pub fn drive(store: &Store, catalog: &Catalog, profile: &Profile, live: &LiveState) -> Options {
@@ -76,6 +97,7 @@ pub fn drive(store: &Store, catalog: &Catalog, profile: &Profile, live: &LiveSta
     Options {
         disk_free_bytes: live.disk_free_bytes.map(|free| free.saturating_sub(engines)),
         missing_bytes: variants.map(|(m, v)| (download_key(m, v), store.missing_bytes(v))).collect(),
+        context: context(),
         ..Default::default()
     }
 }

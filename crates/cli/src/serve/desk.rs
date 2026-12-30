@@ -159,12 +159,14 @@ fn fit_json(
     store: &Store,
     speed: impl Fn(&Model, &Variant) -> Option<Measurement>,
 ) -> Value {
-    let picks = plan.picks.iter().map(|p| {
+    let pick_json = |p: &Pick| {
         json!({
             "ability": p.ability,
             "model": format!("{}:{}", p.model_id, p.variant_id),
             "context_tokens": p.context_tokens,
             "memory_bytes": p.memory_bytes,
+            "expert_layers_in_ram": p.expert_layers_in_ram,
+            "ram_bytes": p.ram_bytes,
             "fits": p.fits,
             "reason": p.reason,
             "experimental": p.experimental,
@@ -173,7 +175,7 @@ fn fit_json(
                 "why_not": r.why_not,
             })),
         })
-    });
+    };
     let models = catalog.models.iter().map(|m| {
         let variants = m.variants.iter().map(|v| variant_json(plan, profile, store, m, v, speed(m, v)));
         json!({
@@ -201,7 +203,8 @@ fn fit_json(
         },
         "notes": plan.notes,
         "lengths": LENGTHS,
-        "picks": picks.collect::<Vec<_>>(),
+        "picks": plan.picks.iter().map(pick_json).collect::<Vec<_>>(),
+        "offer": plan.offer.as_ref().map(pick_json),
         "models": models.collect::<Vec<_>>(),
     })
 }
@@ -438,7 +441,8 @@ mod tests {
                 if r.why_not.contains("tokens per second") {
                     let speed = v["estimate_tokens_per_second"].as_f64().unwrap();
                     assert!(
-                        v["too_slow"] == true && r.why_not.contains(&format!("about {speed:.0} ")),
+                        v["too_slow"] == true
+                            && r.why_not.contains(&format!("about {:.0} ", backbone_planner::whole(speed))),
                         "{id}"
                     );
                 }

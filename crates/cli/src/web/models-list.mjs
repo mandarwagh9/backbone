@@ -54,7 +54,7 @@ export function action(page, box, v, { main = false, remover = true } = {}) {
   const own = f.files(fit).find((x) => x.id === v.id);
   if (!own) return box.replaceChildren();
   const s = f.standing(own, state.models, state.status?.downloads);
-  const fits = f.cell(fit, own, own.model.max_context_tokens ? fit.lengths[0] : 0).fits;
+  const fits = fit.offer?.model === v.id || f.cell(fit, own, own.model.max_context_tokens ? fit.lengths[0] : 0).fits;
   const why = own.model.abilities.includes("image") ? page.blocked.image : null;
   const problem = problems.get(v.id) ?? (s.kind === "failed" ? s.download.error : "");
   const place = f.place(v.id, state.status?.downloads);
@@ -127,9 +127,24 @@ export function picks(page) {
       own && box);
   }
 
+  /** A better model that runs only when somebody asks for it. */
+  function more(fit) {
+    const p = fit.offer;
+    const v = f.files(fit).find((x) => x.id === p?.model);
+    if (!v) return null;
+    const box = h("div", { class: "act" });
+    if (!fit.computer.simulated) boxes.push({ box, v, offer: true });
+    return h("div", { class: "pick", tabIndex: -1 },
+      h("h4", {}, "Also possible"),
+      h("p", { class: "large" }, f.nameOf(v)),
+      h("p", {}, `${p.reason} With ${f.tokenWords(p.context_tokens)} tokens of text it takes ${f.shares(p)}.`),
+      h("p", {}, "Backbone's makers have not tried it like this. Choose it by its name, and it runs this way."),
+      !fit.computer.simulated && box);
+  }
+
   function paint() {
     const fits = [page.fit(), page.other()].filter(Boolean);
-    const plain = (fit) => [fit.computer, fit.picks, fit.notes, fit.memory];
+    const plain = (fit) => [fit.computer, fit.picks, fit.offer, fit.notes, fit.memory];
     fill(element, [fits.map(plain), page.blocked], () => {
       boxes = [];
       return fits.map((fit) => {
@@ -143,11 +158,11 @@ export function picks(page) {
           h("p", {}, `${f.gib(fit.memory.room)} for models. ${some} of ${all.length} text files fit`,
             quick < some ? `, and ${quick} of them are fast enough.` : "."),
           h("div", { class: "pair" },
-            one(fit, same ? ["text", "vision"] : ["text"]), !same && vision && one(fit, ["vision"]), one(fit, ["image"])),
+            one(fit, same ? ["text", "vision"] : ["text"]), !same && vision && one(fit, ["vision"]), one(fit, ["image"]), more(fit)),
           fit.notes?.length > 0 && h("ul", { class: "notes" }, fit.notes.map((n) => h("li", {}, n))));
       });
     });
-    for (const { box, v } of boxes) action(page, box, v, { main: true, remover: false });
+    for (const { box, v, offer } of boxes) action(page, box, v, { main: !offer, remover: false });
   }
   return { element, paint };
 }

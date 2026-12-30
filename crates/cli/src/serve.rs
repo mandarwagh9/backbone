@@ -6,6 +6,7 @@
 mod agents;
 mod desk;
 mod folders;
+mod forms;
 mod now;
 mod web;
 
@@ -14,7 +15,7 @@ use crate::{
     guard::{self, Guard, Level, Step},
     images, incoming, models, paths,
     progress::{say, words},
-    recommend, run,
+    recommend, run, trust,
 };
 use agents::Seat;
 use axum::{
@@ -30,6 +31,7 @@ use backbone_engines::{diffusion::Stage, llama};
 use backbone_schemas::*;
 use backbone_store::Store;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use forms::Form;
 use now::Held;
 use serde_json::{Value, json};
 use std::{
@@ -50,9 +52,6 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 /// The usual port, which stands for nothing.
 pub const PORT: u16 = 8642;
-
-/// Longest answer when a request does not say, as for `backbone run text`.
-const MAX_TOKENS: u32 = 2048;
 
 /// Longest description of a picture, so that a whole document sent by mistake is refused with a reason.
 const MAX_DESCRIPTION: usize = 10_000;
@@ -81,6 +80,10 @@ pub struct Serve {
     /// Chats to answer at the same time
     #[arg(long, value_name = "NUMBER", default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..=64))]
     parallel: u32,
+    /// Room for text in tokens, for all chats together. Without it, Backbone takes what fits: up to
+    /// 32,768, and up to 131,072 on a graphics card with memory of its own
+    #[arg(long, value_name = "TOKENS", value_parser = models::context_range())]
+    context: Option<u32>,
     /// Start the engine again after it has been stuck for this many seconds
     // An engine that writes or reads gives a sign of life after every step. Its longest steps are
     // 2048 tokens of a long prompt and the reading of one picture. 15 minutes leave room for a
@@ -97,6 +100,11 @@ pub struct Serve {
 }
 
 impl Serve {
+    /// To be called before anything is planned.
+    pub fn settle(&self) {
+        models::set_context(self.context);
+    }
+
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -122,6 +130,7 @@ impl Serve {
 #[derive(Debug, PartialEq)]
 enum Work {
     Chat {
+        form: Form,
         ability: Ability,
         model: Option<String>,
         body: Value,
@@ -174,6 +183,17 @@ enum Content {
 impl Answer {
     fn json(status: u16, value: &Value) -> Answer {
         Answer { status, kind: "application/json".into(), body: Content::Whole(value.to_string().into()) }
+    }
+
+    /// Backbone's own errors in the form that a program asked in.
+    fn in_form(self, form: Form) -> Answer {
+        match &self.body {
+            Content::Whole(text) if self.status >= 400 => {
+                let error = serde_json::from_slice(text).unwrap_or_default();
+                Answer::json(self.status, &form.error(self.status, error))
+            }
+            _ => self,
+        }
     }
 }
 
@@ -254,6 +274,8 @@ struct App {
     downloads: Downloads,
     limits: incoming::Limits,
     looks: Arc<Semaphore>,
+    /// What this computer has, from the first look for the list of models.
+    profile: Arc<OnceLock<Profile>>,
     /// Turns for agents.
     agents: Arc<Semaphore>,
 }
@@ -264,6 +286,7 @@ pub fn serve(catalog: Catalog, options: Serve) -> Result<(), String> {
 
 /// Calls `ready` once the address can be opened. Returns after Ctrl+C.
 pub fn serve_and(catalog: Catalog, options: Serve, ready: impl FnOnce()) -> Result<(), String> {
+    options.settle();
     let key = options.key()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -319,7 +342,8 @@ pub fn serve_and(catalog: Catalog, options: Serve, ready: impl FnOnce()) -> Resu
     });
     let (end, looks) = (jobs.clone(), Arc::new(Semaphore::new(LOOKS)));
     let agents = Arc::new(Semaphore::new(agents::AT_ONCE));
-    let app = App { catalog, jobs, status, downloads, limits: Default::default(), looks, agents };
+    let (limits, profile) = Default::default();
+    let app = App { catalog, jobs, status, downloads, limits, looks, profile, agents };
     let app = router(app, Door { port, key: key.map(Into::into) });
     // The port is open, so a browser that is faster than the next line waits for it.
     ready();
@@ -426,7 +450,10 @@ struct Door {
 fn router(app: App, door: Door) -> Router {
     Router::new()
         .route("/v1/models", get(list))
-        .route("/v1/chat/completions", post(chats))
+        .route(Form::Chat.path(), post(|app, request| chats(Form::Chat, app, request)))
+        .route(Form::Responses.path(), post(|app, request| chats(Form::Responses, app, request)))
+        .route(Form::Messages.path(), post(|app, request| chats(Form::Messages, app, request)))
+        .route(Form::Count.path(), post(|app, request| chats(Form::Count, app, request)))
         .route("/v1/images/generations", post(image))
         .route("/backbone/status", get(status))
         .route("/backbone/plan", get(plan))
@@ -507,15 +534,38 @@ fn from_another_page(headers: &HeaderMap) -> bool {
 }
 
 async fn list(State(app): State<App>) -> Answer {
-    let store = Store::new(paths::models());
-    let entry = |id: String, by: &str| json!({ "id": id, "object": "model", "created": 0, "owned_by": by });
-    let here = Ability::ALL.into_iter().filter(|a| is_here(&app.catalog, &store, *a));
-    let mut data: Vec<Value> = here.map(|a| entry(a.to_string(), "backbone")).collect();
-    for m in &app.catalog.models {
-        let have = m.variants.iter().filter(|v| store.has(v));
-        data.extend(have.map(|v| entry(format!("{}:{}", m.id, v.id), &m.publisher)));
+    let looks = app.looks.clone();
+    let list = look(looks, move || {
+        let store = Store::new(paths::models());
+        let profile = app.profile.get_or_init(|| backbone_probe::detect(store.dir()).profile);
+        let loaded = {
+            let status = app.status.lock().unwrap();
+            status.loaded.clone().zip(status.context_tokens)
+        };
+        let entry = |id: String, by: &str, holds: Option<(String, u32)>| {
+            let mut entry = json!({ "id": id, "object": "model", "created": 0, "owned_by": by });
+            if let Some((model, planned)) = holds {
+                let now = loaded.as_ref().filter(|(id, _)| *id == model).map(|(_, tokens)| *tokens);
+                entry["context_length"] = now.unwrap_or(planned).into();
+            }
+            entry
+        };
+        let here = Ability::ALL.into_iter().filter(|a| is_here(&app.catalog, &store, *a));
+        let best = |a| run::longest_text(&app.catalog, profile, a, |_, v| store.has(v));
+        let mut data: Vec<Value> = here.map(|a| entry(a.to_string(), "backbone", best(a))).collect();
+        for m in &app.catalog.models {
+            for v in m.variants.iter().filter(|v| store.has(v)) {
+                let own = run::longest_text(&app.catalog, profile, Ability::Text, |n, w| n == m && w == v);
+                let own = own.filter(|_| m.abilities.contains(&Ability::Text));
+                data.push(entry(format!("{}:{}", m.id, v.id), &m.publisher, own));
+            }
+        }
+        json!({ "object": "list", "data": data })
+    });
+    match list.await {
+        Some(list) => Answer::json(200, &list),
+        None => Failure(500, "the models could not be listed".into()).into(),
     }
-    Answer::json(200, &json!({ "object": "list", "data": data }))
 }
 
 /// Whether a model with this ability is downloaded.
@@ -619,8 +669,9 @@ fn memory_json(plan: &Plan, profile: &Profile, catalog: &Catalog) -> Value {
     })
 }
 
-async fn chats(State(app): State<App>, request: Request) -> Answer {
-    app.answer(request, chat_work).await.unwrap_or_else(Answer::from)
+async fn chats(form: Form, State(app): State<App>, request: Request) -> Answer {
+    let answer = app.answer(request, |catalog, body| chat_work(form, catalog, body)).await;
+    answer.unwrap_or_else(Answer::from).in_form(form)
 }
 
 async fn image(State(app): State<App>, request: Request) -> Answer {
@@ -650,7 +701,7 @@ impl App {
     async fn answer(
         &self,
         request: Request,
-        understand: fn(&Catalog, &[u8]) -> Result<Work, Failure>,
+        understand: impl FnOnce(&Catalog, &[u8]) -> Result<Work, Failure>,
     ) -> Result<Answer, Failure> {
         let (body, hold) = self.take(request).await?;
         let work = understand(&self.catalog, &body)?;
@@ -698,36 +749,10 @@ fn named(catalog: &Catalog, body: &Value, ability: Ability) -> Result<Option<Str
     }
 }
 
-fn chat_work(catalog: &Catalog, body: &[u8]) -> Result<Work, Failure> {
-    let mut body = read(body)?;
-    let messages = body["messages"].as_array().filter(|m| !m.is_empty());
-    let messages = messages.ok_or(Failure(400, "messages is missing or empty".into()))?;
-    let mut ability = Ability::Text;
-    let mut pictures = incoming::Pictures::default();
-    for part in messages.iter().filter_map(|m| m["content"].as_array()).flatten() {
-        match part["type"].as_str() {
-            Some("text") => continue,
-            Some("image_url") => ability = Ability::Vision,
-            // The engine knows more types, and fetches links in some of them.
-            other => {
-                let other = other.unwrap_or("none");
-                let e = format!("Backbone reads parts of type text and image_url. This one has type {other}");
-                return Err(Failure(400, e));
-            }
-        }
-        let url = part["image_url"]["url"].as_str().or(part["image_url"].as_str()).unwrap_or_default();
-        // The engine would fetch a link from the internet.
-        if !url.starts_with("data:") {
-            let e = "Backbone does not fetch pictures from links. Send the picture itself as a data: URL";
-            return Err(Failure(400, e.into()));
-        }
-        pictures.add(url)?;
-    }
+fn chat_work(form: Form, catalog: &Catalog, body: &[u8]) -> Result<Work, Failure> {
+    let (body, ability) = form.read(body)?;
     let model = named(catalog, &body, ability)?;
-    if ["max_tokens", "max_completion_tokens", "n_predict"].iter().all(|k| body[k].is_null()) {
-        body["max_tokens"] = MAX_TOKENS.into();
-    }
-    Ok(Work::Chat { ability, model, body })
+    Ok(Work::Chat { form, ability, model, body })
 }
 
 fn image_work(catalog: &Catalog, body: &[u8]) -> Result<Work, Failure> {
@@ -993,11 +1018,11 @@ impl Worker {
     fn work(&mut self, Job { work, mut reply, hold }: Job) {
         let suits = self.suits(&work);
         match work {
-            Work::Chat { ability, model, mut body } => {
+            Work::Chat { form, ability, model, mut body } => {
                 let seat = self.seat(suits, ability, model);
                 self.begin(seat, reply, hold, move |seat, reply| {
                     body["model"] = seat.model.into();
-                    chat(&seat.line, body, reply, seat.silence, &seat.stop)
+                    chat(&seat.line, form, body, reply, seat.silence, &seat.stop)
                 });
             }
             Work::Talk { model, talk } => {
@@ -1071,9 +1096,17 @@ impl Worker {
         // First, so that its memory counts as free.
         self.make_room(ability, wanted.as_deref());
         self.working(Some(json!({ "kind": "loading" })));
-        let (profile, choice) = self.choose(ability, wanted.as_deref())?;
-        let server =
-            run::start(&self.catalog, &self.store, &profile, &choice.pick, self.parallel as u32, true)?;
+        let (profile, choice, server) = loop {
+            let (profile, choice) = self.choose(ability, wanted.as_deref())?;
+            let pick = &choice.pick;
+            match run::start(&self.catalog, &self.store, &profile, pick, self.parallel as u32, true) {
+                Ok(server) => break (profile, choice, server),
+                Err(e) if wanted.is_none() && trust::is_left_out(&pick.model_id, &pick.variant_id) => {
+                    say(format_args!("{e}. Looking for another model."));
+                }
+                Err(e) => return Err(e),
+            }
+        };
         let name = recommend::name(&self.catalog, &choice.pick.model_id, &choice.pick.variant_id);
         say(format_args!("{name} is ready."));
         let mut status = self.status.lock().unwrap();
@@ -1083,7 +1116,7 @@ impl Worker {
         drop(status);
         self.guard.begin();
         self.idle = Instant::now();
-        let in_ram = guard::holds_ram(&profile, &choice.pick.placement);
+        let in_ram = guard::holds_ram(&profile, &choice.pick);
         self.loaded = Some(Loaded { server, pick: choice.pick, in_ram, stop: Arc::default() });
         Ok(())
     }
@@ -1123,7 +1156,7 @@ impl Worker {
         self.working(Some(json!({ "kind": "loading" })));
         let (profile, choice) = self.choose(Ability::Image, model.as_deref()).map_err(|e| Failure(503, e))?;
         self.guard.begin();
-        let in_ram = guard::holds_ram(&profile, &choice.pick.placement);
+        let in_ram = guard::holds_ram(&profile, &choice.pick);
         let mut stopped = None;
         let pick = &choice.pick;
         let name = format!("{}:{}", pick.model_id, pick.variant_id);
@@ -1214,6 +1247,7 @@ enum Part {
 /// whether the program that asked is still there.
 fn chat(
     line: &llama::Line,
+    form: Form,
     body: Value,
     reply: oneshot::Sender<Answer>,
     silence: Duration,
@@ -1223,14 +1257,14 @@ fn chat(
     let (tell, parts) = mpsc::channel();
     let engine = line.clone();
     thread::spawn(move || {
-        let end = read_answer(&engine, &body, &tell);
+        let end = read_answer(&engine, form, &body, &tell);
         let _ = tell.send(Part::End(end));
     });
     let (chatting, over) = mpsc::channel::<()>();
     let engine = line.clone();
     let watcher = thread::spawn(move || watch(|limit| engine.alive(limit), silence, &over));
 
-    let well = pass_on(&parts, reply, stop, || {
+    let well = pass_on(form, &parts, reply, stop, || {
         let stuck = || line.explain(&format!("the engine has been stuck for {}", words(silence)));
         watcher.is_finished().then(stuck)
     });
@@ -1240,15 +1274,39 @@ fn chat(
     well
 }
 
-fn read_answer(line: &llama::Line, body: &Value, tell: &mpsc::Sender<Part>) -> Result<(), String> {
-    let mut answer = line.forward(body)?;
+fn read_answer(
+    line: &llama::Line,
+    form: Form,
+    body: &Value,
+    tell: &mpsc::Sender<Part>,
+) -> Result<(), String> {
+    let mut answer = line.forward(form.path(), body)?;
+    let broke_off = |e: io::Error| line.explain(&format!("the answer broke off ({e})"));
+    if answer.status >= 400 {
+        let mut text = Vec::new();
+        answer.body.read_to_end(&mut text).map_err(broke_off)?;
+        if let Ok(error) = serde_json::from_slice(&text) {
+            text = form.error(answer.status, error).to_string().into();
+        }
+        let _ = tell.send(Part::Head(answer.status, answer.kind));
+        let _ = tell.send(Part::Bytes(text));
+        return Ok(());
+    }
+    let events = answer.kind.starts_with("text/event-stream");
+    let mut ordered = (form == Form::Messages && events).then(forms::Ordered::default);
     let _ = tell.send(Part::Head(answer.status, answer.kind));
     let mut buffer = [0; 16 << 10];
     loop {
-        match answer.body.read(&mut buffer) {
-            Ok(0) => return Ok(()),
-            Ok(n) => _ = tell.send(Part::Bytes(buffer[..n].to_vec())),
-            Err(e) => return Err(line.explain(&format!("the answer broke off ({e})"))),
+        let n = answer.body.read(&mut buffer).map_err(broke_off)?;
+        if n == 0 {
+            return Ok(());
+        }
+        let bytes = match &mut ordered {
+            Some(ordered) => ordered.sort(&buffer[..n]),
+            None => buffer[..n].to_vec(),
+        };
+        if !bytes.is_empty() {
+            let _ = tell.send(Part::Bytes(bytes));
         }
     }
 }
@@ -1271,6 +1329,7 @@ fn watch(alive: impl Fn(Duration) -> bool, limit: Duration, over: &mpsc::Receive
 /// gone, there is a reason to `stop`, or the engine is `stuck`. False when the engine has failed or
 /// was ended.
 fn pass_on(
+    form: Form,
     parts: &mpsc::Receiver<Part>,
     reply: oneshot::Sender<Answer>,
     stop: &OnceLock<String>,
@@ -1319,7 +1378,7 @@ fn pass_on(
         Some((reply, _)) => _ = reply.send(problem.into()),
         None => {
             if events && between {
-                let _ = pieces.send(Ok(format!("data: {}\n\n", problem.json()).into()));
+                let _ = pieces.send(Ok(form.last_event(&problem).into()));
                 // The broken connection would otherwise overtake it.
                 thread::sleep(TICK);
             }
@@ -1351,7 +1410,7 @@ mod tests {
     use super::*;
 
     fn chat_of(body: Value) -> Result<Work, Failure> {
-        chat_work(&crate::catalog(), body.to_string().as_bytes())
+        chat_work(Form::Chat, &crate::catalog(), body.to_string().as_bytes())
     }
 
     fn image_of(body: Value) -> Result<Work, Failure> {
@@ -1371,12 +1430,13 @@ mod tests {
     #[test]
     fn a_picture_calls_for_the_vision_model() {
         let hello = json!([{ "role": "user", "content": "hello" }]);
-        let Work::Chat { ability, model, body } = chat_of(json!({ "messages": hello })).unwrap() else {
+        let Work::Chat { ability, model, body, .. } = chat_of(json!({ "messages": hello })).unwrap() else {
             panic!()
         };
-        assert_eq!((ability, model, &body["max_tokens"]), (Ability::Text, None, &json!(MAX_TOKENS)));
+        assert_eq!((ability, model), (Ability::Text, None));
+        assert!(body["max_tokens"].is_null(), "an answer is as long as it needs to be");
         let asked = json!({ "model": "text", "max_completion_tokens": 9, "messages": picture(PNG) });
-        let Work::Chat { ability, model, body } = chat_of(asked).unwrap() else { panic!() };
+        let Work::Chat { ability, model, body, .. } = chat_of(asked).unwrap() else { panic!() };
         assert_eq!((ability, model), (Ability::Vision, None));
         assert!(body["max_tokens"].is_null());
     }
@@ -1625,7 +1685,16 @@ mod tests {
         let downloads = Downloads::new(catalog.clone(), |_| {});
         let (limits, looks) = (Default::default(), Arc::new(Semaphore::new(LOOKS)));
         let agents = Arc::new(Semaphore::new(agents::AT_ONCE));
-        let app = App { catalog, jobs, status: Shared::default(), downloads, limits, looks, agents };
+        let app = App {
+            catalog,
+            jobs,
+            status: Shared::default(),
+            downloads,
+            limits,
+            looks,
+            profile: Default::default(),
+            agents,
+        };
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let address = listener.local_addr().unwrap();

@@ -50,6 +50,9 @@ export function cell(fit, v, tokens = 0) {
 
 export const pick = (fit, ability) => fit.picks.find((p) => p.ability === ability) ?? null;
 
+/** What the memory of an offer is made of: on the card, and in RAM when a part of it stays there. */
+export const shares = (p) => (p.ram_bytes ? `${gib(p.memory_bytes)} on the graphics card and ${gib(p.ram_bytes)} of RAM` : `${gib(p.memory_bytes)} of memory`);
+
 /** Where the table starts: the recommended cell, as `{ id, tokens }`. */
 export function recommended(fit) {
   const p = pick(fit, "text");
@@ -84,7 +87,8 @@ export function speedWords(v) {
   return v.too_slow ? "too slow without a graphics card" : "speed unknown";
 }
 
-const guess = (e) => e.toFixed(e < 2 ? 1 : 0);
+// As the planner does: 7.6 is too slow, and "8" would not look like it.
+const guess = (e) => (e < 2 ? e.toFixed(1) : (e < 8 ? Math.min(e, 7) : e).toFixed(0));
 
 /** The same for a column with the heading "Tokens per second". */
 export function speedNumber(v) {

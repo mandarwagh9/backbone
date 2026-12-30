@@ -1,7 +1,7 @@
 budget    1.94 GiB: 1.9 GiB of RAM, with room kept for other programs
 loaded    TakeTurns, 1.58 GiB to download
 text      qwen3.5-0.8b q8_0 on cpu, 1.93 GiB, context 32768
-          passed over qwen3.5-2b q4_k_m: needs about 2.8 GiB
+          passed over qwen3.5-2b q4_k_m: needs about 2.7 GiB
 vision    qwen3.5-0.8b q8_0 on cpu, 1.93 GiB, context 32768
 image     sdxs-512 q8_0 on cpu, 1.01 GiB
           passed over flux.2-klein-4b q2_k: would take too long without a GPU

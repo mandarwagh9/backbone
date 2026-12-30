@@ -67,8 +67,14 @@ pub fn warn_about_readers(file: &Path) {
 #[cfg(not(unix))]
 pub fn warn_about_readers(_: &Path) {}
 
-/// Whether a request carries the key, once.
+/// Whether a request carries the key, once. Programs made for Anthropic's API send it as `x-api-key`.
 pub fn has_key(headers: &HeaderMap, key: &str) -> bool {
+    let mut plain = headers.get_all("x-api-key").iter();
+    if let (Some(sent), None) = (plain.next(), plain.next())
+        && same(sent.as_bytes(), key.as_bytes())
+    {
+        return true;
+    }
     let mut sent = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(value), None) = (sent.next(), sent.next()) else { return false };
     match value.as_bytes().split_at_checked("Bearer ".len()) {
@@ -275,6 +281,14 @@ mod tests {
         }
         assert!(!with(&["Bearer 0123456789abcdef0"]) && !with(&["Bearer  0123456789abcdef"]));
         assert!(!with(&[]) && !with(&["Bearer 0123456789abcdef", "Bearer 0123456789abcdef"]));
+        let plain = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-api-key", value.parse().unwrap());
+            // Claude Code can send another one beside it.
+            headers.insert(header::AUTHORIZATION, "Bearer other".parse().unwrap());
+            has_key(&headers, KEY)
+        };
+        assert!(plain(KEY) && !plain("Bearer 0123456789abcdef") && !plain(""));
     }
 
     fn runtime() -> tokio::runtime::Runtime {

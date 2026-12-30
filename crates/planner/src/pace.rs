@@ -23,6 +23,6 @@ pub fn pace(profile: &Profile, plan: &Plan, m: &Model, v: &Variant) -> Pace {
         Some(Placement::Gpu { devices }) => p.devices.iter().any(|d| devices.contains(&d.0)),
         _ => p.devices.is_empty(),
     };
-    let speed = pools.iter().find(here).filter(|p| !p.fast).map(|p| speed_in(p, m, v));
+    let speed = pools.iter().find(here).filter(|p| !p.fast).map(|p| speed_in(p, v));
     Pace { tokens_per_second: speed, too_slow: speed.is_some_and(too_slow) }
 }

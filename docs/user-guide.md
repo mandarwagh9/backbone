@@ -77,12 +77,17 @@ On Linux the engines need `libgomp` and OpenSSL 3. Most systems have them. If on
 ```sh
 backbone
 backbone plan --keep-both-loaded
+backbone plan --context 65536
 backbone plan --json
 ```
 
 The first command recommends a text, a vision and an image model. One model usually does both text and vision.
 
 On a small computer the text and image models take turns: starting one means the other is not in memory. `--keep-both-loaded` picks models that fit at the same time, which usually means a weaker image model.
+
+`--context` asks for models that keep that many tokens of text in mind, about 0.75 English words each. Without it, Backbone takes up to 32,768, and more where memory is left over.
+
+"Also possible" names a better model that would run with a part of it in RAM. Nobody has tried that with Backbone on a graphics card. It runs only when you name it.
 
 If too little memory is free at that moment, Backbone names smaller models that would start right away.
 
@@ -129,7 +134,10 @@ If a download stops, run the same command again. It continues where it stopped. 
 backbone run text "What is the capital of Japan?"
 echo "Summarise in five words: the meeting moved from Monday to Thursday." | backbone run text
 backbone run text "Write a haiku about rain." --model qwen3.5-0.8b --max-tokens 100
+backbone run text "A bat and a ball cost 1.10 together. The bat costs 1.00 more. What does the ball cost?" --think
 ```
+
+With `--think` the model works the answer out first. Its thoughts go to standard error. That is slower, and the smallest models can lose their way in it.
 
 Without a question, `backbone run text` starts a chat. An empty line ends it.
 
@@ -236,8 +244,10 @@ To let in only programs that know a key, write the key into a file and start Bac
 |---|---|
 | `GET /` | The page for people |
 | `POST /v1/chat/completions` | Text, and questions about pictures sent as `data:` URLs. Streaming, tools and JSON schemas work |
+| `POST /v1/responses` | The same in the newer form of OpenAI, as Codex sends it. Nothing is stored, so `previous_response_id` is refused |
+| `POST /v1/messages`, `POST /v1/messages/count_tokens` | The same in the form of Anthropic, as Claude Code sends it. The key may come as `x-api-key` |
 | `POST /v1/images/generations` | One picture per request, returned as `b64_json`. Also takes `seed` and `output_format` (png, jpeg, webp) |
-| `GET /v1/models` | The downloaded models |
+| `GET /v1/models` | The downloaded models, with `context_length` |
 | `GET /backbone/status` | What Backbone is doing, with the step and time left of a picture |
 | `GET /backbone/downloads` | The models that the page offers, with sizes and licences |
 | `POST /backbone/downloads` | Downloads a model of the catalog, for example `{"model": "qwen3.5-0.8b"}`. `status` shows the progress |
@@ -255,12 +265,59 @@ As `model`, send `text`, `vision` or `image` for the best downloaded one that fi
 - Up to four chats with the same model are answered at the same time. Change this with `--parallel NUMBER`. They share the model's memory for text (`context_tokens` in `status`), so several very long chats at once are slow.
 - Pictures, and chats with another model, wait until the running chats are done. `status` shows how many requests are running and waiting.
 - After 10 minutes without a request the language model leaves memory. Change this with `--keep-loaded MINUTES`.
-- An answer ends after 2,048 tokens unless the request sets `max_tokens`. Reasoning ("thinking") is switched off in all models.
+- An answer may be as long as the room for text allows, unless the request sets `max_tokens`. Backbone keeps room for up to 32,768 tokens of questions and answers, and for up to 131,072 where memory is left over. `--context TOKENS` sets it, from 4,096 to 262,144.
+- Models think before they answer only when they are asked to: with `reasoning_effort` set to `low`, `medium` or `high`, or with `reasoning` or `thinking` in the other two forms. Thoughts come as `reasoning_content`, apart from the answer.
+- Several instructions in one request are joined, because the models take one.
 - Fields of a chat request that Backbone does not know go to llama.cpp's server unchanged.
 - Links to pictures are refused, because the engine would fetch them from the internet. A `size`, or an `n` above 1, is refused as well: each model has one size that suits it, and each request makes one picture.
 - If a program disconnects, its answer or picture is stopped, with or without streaming.
 - If an answer breaks off, the connection breaks too, so a program can tell it from a complete one. An engine that is stuck for 15 minutes is started again.
 - Messages can hold text and pictures (`text` and `image_url` parts). Other kinds, such as video and audio, are refused.
+
+### Coding agents
+
+Coding agents send long instructions before your question. Claude Code began with 14,370 tokens in a test on 30 December 2026, and Codex with 7,016. Keep room for them, and use the largest model that fits:
+
+```sh
+backbone start --context 65536
+```
+
+If that is more than your memory holds, Backbone takes a smaller model and says so. 32,768 is the least that makes sense.
+
+For Claude Code, save this as `backbone.json`:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8642",
+    "ANTHROPIC_AUTH_TOKEN": "any text",
+    "ANTHROPIC_MODEL": "text",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "text",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "text",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "text",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "65536",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8192"
+  }
+}
+```
+
+Then start `claude --settings backbone.json`. Without that file, Claude Code works as before. `CLAUDE_CODE_MAX_OUTPUT_TOKENS` matters: Claude Code sets aside 32,000 tokens for its answer otherwise, and stops with "Prompt is too long" when the room is small. `claude --bare` leaves out most of the instructions, which helps small models.
+
+For Codex, put this into `~/.codex/config.toml`:
+
+```toml
+model = "text"
+model_provider = "backbone"
+model_context_window = 65536
+
+[model_providers.backbone]
+name = "Backbone"
+base_url = "http://127.0.0.1:8642/v1"
+```
+
+If Backbone has a key, put it in place of `any text`, and for Codex add `env_key = "BACKBONE_API_KEY"` below `base_url`.
+
+What to expect, from tests on the laptop with Claude Code 2.1.358 and Codex 0.180.0: Qwen3.5 4B found and repaired a wrong line in a file of 8 lines with `claude --bare`, in 78 seconds on the processor. With the full instructions Qwen3.5 2B read them in 69 seconds and then lost its way, in both programs. Nobody has tried a larger model with them on Backbone yet.
 
 ### Text, a picture and JSON in one program
 
@@ -318,7 +375,7 @@ In a second run the wall was "Red and Yellow". The schema guarantees the form of
 |---|---|---|---|
 | Everything | `%LOCALAPPDATA%\Backbone` | `~/.local/share/backbone` | `~/Library/Application Support/Backbone` |
 
-Inside are `models`, `engines`, `agents`, `logs`, `tuning.json` and `image-times.json`. Set the environment variable `BACKBONE_HOME` to use another folder or drive. To remove Backbone's data, delete the folder. Logs hold the engine's messages from the last run.
+Inside are `models`, `engines`, `agents`, `logs`, `tuning.json`, `first-answers.json` and `image-times.json`. Set the environment variable `BACKBONE_HOME` to use another folder or drive. To remove Backbone's data, delete the folder. Logs hold the engine's messages from the last run.
 
 ## Try it on a Mac
 
@@ -369,6 +426,8 @@ backbone check
 | "its driver ... is too old for the engines" | Install a newer NVIDIA driver, from the number in the message on |
 | "The CUDA engine cannot use ..." or "Trying again with the Vulkan engine" | The model runs with the other engine. A newer NVIDIA driver may help. `BACKBONE_NO_CUDA=1` goes straight to the other engine |
 | "will be slow" | The model runs, but a smaller one from `backbone list` answers faster |
+| "was loaded, and gave ... to a simple question", or noise in place of words | Backbone tries another engine or model by itself. Update the graphics driver, and please [report it](https://github.com/mandarwagh9/backbone/issues/new/choose) with the output of `backbone check` |
+| "Prompt is too long" in Claude Code | Start Backbone with a larger `--context`, or see [Coding agents](#coding-agents) |
 | "the model did not load" | The engine's last messages follow. Too little free memory is a common cause |
 | "a system file is missing" | Install the Microsoft Visual C++ runtime from the address in the message |
 | "download stopped" | Run the same command again |

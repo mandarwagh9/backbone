@@ -1,8 +1,10 @@
 budget    94.59 GiB: 94.6 GiB on the graphics card, after a safety margin
 loaded    Together, 75.99 GiB to download
-text      qwen4-35b-a3b q8_0 on gpu0, 59.38 GiB, context 32768, experimental
-          passed over glm-5.3-flash q4_k_xl: needs about 198.2 GiB
-vision    qwen4-35b-a3b q8_0 on gpu0, 59.38 GiB, context 32768, experimental
+text      qwen4-35b-a3b q8_0 on gpu0, 39.96 GiB, context 131072, experimental
+          passed over glm-5.3-flash q4_k_xl: needs about 193.9 GiB
+vision    qwen4-35b-a3b q8_0 on gpu0, 39.96 GiB, context 131072, experimental
 image     z-image-turbo bf16 on gpu0, 21.14 GiB, experimental
+offer     glm-5.3-flash q4_k_xl on gpu, 92.71 GiB, context 16384, 26 layers of experts in RAM with 108.87 GiB
 note      Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.
+note      Qwen4 35B A3B reads a table of 20.3 GiB from the drive while it writes, so its files belong on an SSD.
 note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q8_0), Z-Image-Turbo (bf16).

@@ -4,7 +4,7 @@ use super::{Answer, App, Failure, is_here, look, names_loaded};
 use crate::{
     doctor::gib,
     guard::{self, Guard},
-    paths, recommend, run,
+    paths, recommend, run, trust,
 };
 use axum::{Router, extract::State, routing::get};
 use backbone_probe::Detection;
@@ -46,14 +46,16 @@ impl Held {
     /// expects of it, but no more than what has gone since. Some systems count the files of a model as free
     /// memory all the time.
     fn leave(&self, profile: &Profile, live: &mut LiveState) {
-        let back = |before: u64, now: u64| before.saturating_sub(now).min(self.pick.memory_bytes);
-        if guard::holds_ram(profile, &self.pick.placement) {
-            live.ram_available_bytes += back(self.before.ram_available_bytes, live.ram_available_bytes);
+        let back = |most: u64, before: u64, now: u64| before.saturating_sub(now).min(most);
+        if guard::holds_ram(profile, &self.pick) {
+            let took = if self.pick.ram_bytes > 0 { self.pick.ram_bytes } else { self.pick.memory_bytes };
+            live.ram_available_bytes += back(took, self.before.ram_available_bytes, live.ram_available_bytes);
         }
         let Placement::Gpu { devices } = &self.pick.placement else { return };
         for id in devices {
             if let Some(now) = live.device_free_bytes.get_mut(id) {
-                *now += back(self.before.device_free_bytes.get(id).copied().unwrap_or(0), *now);
+                let before = self.before.device_free_bytes.get(id).copied().unwrap_or(0);
+                *now += back(self.pick.memory_bytes, before, *now);
             }
         }
     }
@@ -75,7 +77,11 @@ pub fn choose(
     if let Some(held) = held {
         held.leave(&found.profile, &mut live);
     }
-    let choice = run::choose(catalog, &found.profile, &live, ability, |v| store.has(v), wanted)?;
+    let has =
+        |m: &Model, v: &Variant| store.has(v) && (wanted.is_some() || !trust::is_left_out(&m.id, &v.id));
+    let choice = run::choose(catalog, &found.profile, &live, ability, has, wanted)
+        // When nothing else is there, the failure is what counts.
+        .map_err(|why| trust::last_reason().filter(|_| ability != Ability::Image).unwrap_or(why))?;
     // A model named by the request is tried even when it does not fit. Not again right after memory ran
     // short, because it would be stopped again.
     if !choice.pick.fits && guard.wary() {

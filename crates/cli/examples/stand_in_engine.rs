@@ -3,9 +3,11 @@
 //! `STAND_IN_LOG` names a file that gets one line per event. A word in a chat decides what happens
 //! to it: `CRASH`, `SLOW` (for `STAND_IN_SLOW` seconds, or 8) or `HANG`, after which the engine is
 //! stuck for good. `WRITE` sends a word every 100 ms for as long as `SLOW` takes, and a picture with
-//! `SLOW` in its description takes as long. An agent searches, reads `notes.txt` and answers `hello`.
+//! `SLOW` in its description takes as long. `LONG` is more text than fits. An agent searches, reads `notes.txt` and answers `hello`.
 //! A copy named `devices-hang` or `health-hang` stops answering there.
 //! `STAND_IN_DEVICE` is the name of a card that the engine lists as `CUDA0`.
+//! `STAND_IN_GARBLED` holds words. A model writes the same sign over and over when one of them is in its
+//! path, in the path of the engine or in its device.
 //! With `STAND_IN_BROKEN` set, a copy in a folder of a CUDA engine does not start.
 //!
 //! It also stands in for `nvidia-smi`, for an RTX 4090.
@@ -29,6 +31,38 @@ fn log(line: &str) {
         writeln!(f, "{line}").unwrap();
     }
 }
+
+const MESSAGES: &str = r#"event: message_start
+data: {"type":"message_start","message":{"id":"1","type":"message","role":"assistant","content":[]}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hm"}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"a","name":"read"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{}"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":""}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+"#;
 
 fn slow() -> Duration {
     Duration::from_secs(env::var("STAND_IN_SLOW").map_or(8, |s| s.parse().unwrap()))
@@ -131,7 +165,21 @@ fn answer(mut s: TcpStream, hang: bool) {
         body.extend(&buffer[..n]);
     }
     let body = String::from_utf8_lossy(&body).to_string();
-    log(&format!("asked {body}"));
+    // Backbone asks this by itself after loading.
+    match body.contains("capital of France") {
+        true => log("first question"),
+        false => log(&format!("asked {body}")),
+    }
+    let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+    if path != "/v1/chat/completions" {
+        log(&format!("to {path}"));
+    }
+    if body.contains("LONG") {
+        let error = r#"{"error":{"code":400,"message":"request (9000 tokens) exceeds the available context size (4096 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":9000,"n_ctx":4096}}"#;
+        let head = "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close";
+        let _ = write!(s, "{head}\r\nContent-Length: {}\r\n\r\n{error}", error.len());
+        return;
+    }
     if body.contains("HANG") {
         STUCK.store(true, Ordering::Relaxed);
         thread::sleep(Duration::from_secs(600));
@@ -177,14 +225,27 @@ fn answer(mut s: TcpStream, hang: bool) {
         log("worked to the end");
     }
     let (kind, reply) = match body.contains(r#""stream":true"#) {
+        // What b13815 sent, shortened: a part ends after the next one has begun.
+        true if path == "/v1/messages" => ("text/event-stream", MESSAGES),
         true => (
             "text/event-stream",
-            "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+            concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: {\"choices\":[],\"timings\":{\"cache_n\":0,\"prompt_n\":2,\"prompt_ms\":10.0,",
+                "\"predicted_n\":1,\"predicted_ms\":10.0,\"predicted_per_second\":100.0}}\n\n",
+                "data: [DONE]\n\n"
+            ),
         ),
         false => (
             "application/json",
             r#"{"choices":[{"message":{"content":"hello"},"finish_reason":"stop"}],"usage":{"total_tokens":2}}"#,
         ),
+    };
+    let place = env::args().collect::<Vec<_>>().join(" ");
+    let garbled = env::var("STAND_IN_GARBLED").unwrap_or_default();
+    let reply = match garbled.split_whitespace().any(|word| place.contains(word)) {
+        true => &reply.replace("hello", "////////////"),
+        false => reply,
     };
     let formed = formed(&body);
     let reply = formed.as_deref().unwrap_or(reply);

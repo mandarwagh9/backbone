@@ -75,6 +75,11 @@ pub fn start(name: &str) -> Backbone {
 }
 
 pub fn start_with(name: &str, options: &[&str]) -> Backbone {
+    start_as(name, options, &[], &[])
+}
+
+/// With more text models as `(model, variant)`, and variables for the engine.
+pub fn start_as(name: &str, options: &[&str], more: &[(&str, &str)], variables: &[(&str, &str)]) -> Backbone {
     let dir = env::temp_dir().join(format!("backbone-review-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     // A user name with spaces, accents and other scripts has to work everywhere.
@@ -83,7 +88,7 @@ pub fn start_with(name: &str, options: &[&str]) -> Backbone {
     install(&home, &diffusion::RELEASE);
     let catalog = Catalog::from_json(include_str!("../../../../catalog/catalog.json")).unwrap();
     let store = Store::new(home.join("models"));
-    for (model, variant) in [(TEXT, "q4_k_m"), ("sdxs-512", "q8_0")] {
+    for (model, variant) in [(TEXT, "q4_k_m"), ("sdxs-512", "q8_0")].iter().chain(more) {
         for f in &catalog.model(model).unwrap().variant(variant).unwrap().files {
             empty_file(&store.path(f), f.bytes);
         }
@@ -106,6 +111,7 @@ pub fn start_with(name: &str, options: &[&str]) -> Backbone {
         .env("STAND_IN_SLOW", if name == "steady" { "3" } else { "8" })
         // A download that a test starts must not leave this computer.
         .env("HTTPS_PROXY", "http://127.0.0.1:1")
+        .envs(variables.iter().copied())
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()

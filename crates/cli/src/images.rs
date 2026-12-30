@@ -39,7 +39,8 @@ pub fn image(
 
     let store = Store::new(paths::models());
     let found = backbone_probe::detect(store.dir());
-    let choice = run::choose(catalog, &found.profile, &found.live, Ability::Image, |v| store.has(v), wanted)?;
+    let choice =
+        run::choose(catalog, &found.profile, &found.live, Ability::Image, |_, v| store.has(v), wanted)?;
     if let Some(note) = &choice.note {
         eprintln!("{note}");
     }
@@ -164,7 +165,7 @@ fn times_key(profile: &Profile, model: &Model, variant: &str, place: &Placement,
         _ => String::new(),
     };
     let engine = format!("{} {}, {work}", engine.name, engine.version);
-    key(profile, place, &engine, &model.id, variant)
+    key(profile, place, 0, &engine, &model.id, variant)
 }
 
 fn times(run: &ImageRun) -> Times {
@@ -258,7 +259,7 @@ mod tests {
                 device_free_bytes: [("gpu0".to_string(), free_on_card)].into(),
             };
             let wanted = Some("flux.2-klein-4b:q4_k_m");
-            run::choose(&catalog, &both, &live, Ability::Image, |_| true, wanted).unwrap().pick
+            run::choose(&catalog, &both, &live, Ability::Image, |_, _| true, wanted).unwrap().pick
         };
         let (busy, free) = (picked(1 << 30), picked(8 << 30));
         println!("busy: {:?}, free: {:?}", busy.placement, free.placement);

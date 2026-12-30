@@ -2,9 +2,13 @@
 
 use crate::{paths, recommend, run};
 use backbone_engines::{Release, llama};
+use backbone_planner::pools;
+use backbone_probe::Detection;
 use backbone_schemas::*;
 use backbone_store::Store;
-use backbone_tuner::{Record, Records, Sample, Session, Setup, candidates, key, tune};
+use backbone_tuner::{
+    Experts, Record, Records, Sample, Session, Setup, candidates, key, split_candidates, tune,
+};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,15 +19,14 @@ fn name(engine: &Release) -> String {
     format!("{} {}", engine.name, engine.version)
 }
 
+fn key_of(profile: &Profile, place: &Placement, pick: &Pick, engine: &Release) -> String {
+    let layers = if *place == Placement::Cpu { 0 } else { pick.expert_layers_in_ram };
+    key(profile, place, layers, &name(engine), &pick.model_id, &pick.variant_id)
+}
+
 /// The saved result for a model on this hardware, in the place where the planner puts it.
-pub fn record(
-    profile: &Profile,
-    place: &Placement,
-    model: &str,
-    variant: &str,
-    engine: &Release,
-) -> Option<Record> {
-    Records::load(&paths::tuning()).get(&key(profile, place, &name(engine), model, variant)).cloned()
+pub fn record(profile: &Profile, place: &Placement, pick: &Pick, engine: &Release) -> Option<Record> {
+    Records::load(&paths::tuning()).get(&key_of(profile, place, pick, engine)).cloned()
 }
 
 pub fn measurement(r: &Record, engine: &Release) -> Measurement {
@@ -41,7 +44,7 @@ pub fn tune_model(catalog: &Catalog, wanted: Option<&str>) -> Result<(), String>
     let store = Store::new(paths::models());
     let found = backbone_probe::detect(store.dir());
     let profile = &found.profile;
-    let choice = run::choose(catalog, profile, &found.live, Ability::Text, |v| store.has(v), wanted)?;
+    let choice = run::choose(catalog, profile, &found.live, Ability::Text, |_, v| store.has(v), wanted)?;
     if let Some(note) = &choice.note {
         eprintln!("{note}");
     }
@@ -53,7 +56,12 @@ pub fn tune_model(catalog: &Catalog, wanted: Option<&str>) -> Result<(), String>
         Placement::Cpu => false,
     });
     let shares_ram = used.clone().count() > 0 && used.clone().all(|d| d.memory.shared_with_ram);
-    let setups = candidates(&profile.cpu, !planned.devices.is_empty(), shares_ram);
+    let setups = match pick.expert_layers_in_ram {
+        layers if layers > 0 && !planned.devices.is_empty() => {
+            split_candidates(layers, holds_all_experts(catalog, &found, pick))
+        }
+        _ => candidates(&profile.cpu, !planned.devices.is_empty(), shares_ram),
+    };
     println!(
         "Measuring {} setups for {}. Other programs that are busy now will distort the result.\n",
         setups.len(),
@@ -73,8 +81,11 @@ pub fn tune_model(catalog: &Catalog, wanted: Option<&str>) -> Result<(), String>
                 let samples: Result<Vec<_>, String> = questions()
                     .iter()
                     .map(|q| {
-                        let reply =
-                            server.chat(&[json!({ "role": "user", "content": q })], ANSWER, &mut |_| {})?;
+                        let reply = server.chat(
+                            &[json!({ "role": "user", "content": q })],
+                            Some(ANSWER),
+                            &mut |_| {},
+                        )?;
                         if reply.tokens < ANSWER / 2 {
                             return Err("the answers are too short to time".into());
                         }
@@ -112,7 +123,7 @@ pub fn tune_model(catalog: &Catalog, wanted: Option<&str>) -> Result<(), String>
     };
     let file = paths::tuning();
     Records::load(&file)
-        .save(&file, key(profile, &place, &name(engine.release), &pick.model_id, &pick.variant_id), record)
+        .save(&file, key_of(profile, &place, pick, engine.release), record)
         .map_err(|e| format!("{}: {e}", file.display()))?;
     println!();
     match outcome.saved {
@@ -142,7 +153,20 @@ pub fn apply(planned: &llama::Settings, setup: &Setup) -> llama::Settings {
         s.devices.clear();
     }
     s.threads = setup.threads;
+    match setup.experts {
+        Experts::Planned => {}
+        Experts::LayersInRam(n) => s.expert_layers_in_ram = n,
+        Experts::Cached => s.expert_cache = true,
+    }
     s
+}
+
+/// Whether the RAM that is free now can hold all experts of a model.
+fn holds_all_experts(catalog: &Catalog, found: &Detection, pick: &Pick) -> bool {
+    let variant = catalog.model(&pick.model_id).and_then(|m| m.variant(&pick.variant_id));
+    let Some(parts) = variant.and_then(|v| v.parts.as_ref()) else { return false };
+    let ram = pools(&found.profile).pop().expect("the CPU is always there").limited_to(&found.live).total();
+    parts.expert_bytes + parts.embedding_bytes + (1 << 30) <= ram
 }
 
 /// Four unrelated questions of different lengths, so that no answer comes from a cache. Every
@@ -199,12 +223,22 @@ mod tests {
             projector: None,
             context_tokens: 4096,
             devices: vec!["Vulkan0".into()],
+            expert_layers_in_ram: 30,
+            expert_cache: false,
+            table_on_drive: false,
             threads: None,
             parallel: 1,
         };
-        let cpu = apply(&planned, &Setup { gpu: false, threads: Some(4) });
+        let cpu = apply(&planned, &Setup { threads: Some(4), ..Default::default() });
         assert!(cpu.devices.is_empty() && cpu.threads == Some(4) && cpu.context_tokens == 4096);
-        assert_eq!(apply(&planned, &Setup { gpu: true, threads: None }).devices, ["Vulkan0"]);
+        let split = |experts| {
+            let s = apply(&planned, &Setup { gpu: true, threads: None, experts });
+            assert_eq!(s.devices, ["Vulkan0"]);
+            (s.expert_layers_in_ram, s.expert_cache)
+        };
+        assert_eq!(split(Experts::Planned), (30, false));
+        assert_eq!(split(Experts::LayersInRam(26)), (26, false));
+        assert!(split(Experts::Cached).1);
     }
 
     /// The card is busy, so the model is measured on the CPU. Later the card is free again.
@@ -219,7 +253,7 @@ mod tests {
                 device_free_bytes: [("gpu0".to_string(), free_on_card)].into(),
             };
             let wanted = Some("qwen3.5-4b:q4_k_m");
-            run::choose(&catalog, &profile, &live, Ability::Text, |_| true, wanted).unwrap().pick
+            run::choose(&catalog, &profile, &live, Ability::Text, |_, _| true, wanted).unwrap().pick
         };
         let (busy, free) = (placed(1 << 30), placed(8 << 30));
         println!("busy: {:?}, free: {:?}", busy.placement, free.placement);
@@ -228,7 +262,7 @@ mod tests {
 
         // What `tune_model` does while the card is busy.
         let setups = candidates(&profile.cpu, false, false);
-        let k = |p: &Pick| key(&profile, &p.placement, &name(&llama::RELEASE), &p.model_id, &p.variant_id);
+        let k = |p: &Pick| key_of(&profile, &p.placement, p, &llama::RELEASE);
         let saved = (k(&busy), setups[0]);
         // What `run::start` does when the card is free.
         let planned = llama::Settings {
@@ -237,6 +271,9 @@ mod tests {
             projector: None,
             context_tokens: 4096,
             devices: vec!["Vulkan0".into()],
+            expert_layers_in_ram: 30,
+            expert_cache: false,
+            table_on_drive: false,
             threads: None,
             parallel: 1,
         };

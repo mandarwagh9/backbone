@@ -15,20 +15,45 @@ const TYPICAL_ANSWER: f64 = 200.0;
 /// A change has to save at least this share of the time. Smaller gains are within the noise.
 const WORTHWHILE: f64 = 0.05;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setup {
     /// Whether the model runs on the GPUs the planner chose. Otherwise it runs on the CPU.
     pub gpu: bool,
     /// `None` leaves the number to the engine.
     pub threads: Option<u32>,
+    #[serde(default, skip_serializing_if = "Experts::is_planned")]
+    pub experts: Experts,
+}
+
+/// Where the experts are, for a mixture-of-experts model that is partly in RAM.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Experts {
+    /// Where the planner puts them. Also for every other model.
+    #[default]
+    Planned,
+    /// Those of this many layers are in RAM.
+    LayersInRam(u32),
+    /// All are in RAM, and the engine copies the ones in use to the card.
+    Cached,
+}
+
+impl Experts {
+    fn is_planned(&self) -> bool {
+        *self == Experts::Planned
+    }
 }
 
 impl fmt::Display for Setup {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if self.gpu { "the GPU" } else { "the CPU" })?;
-        match self.threads {
-            Some(n) => write!(f, " with {n} threads"),
-            None => Ok(()),
+        if let Some(n) = self.threads {
+            write!(f, " with {n} threads")?;
+        }
+        match self.experts {
+            Experts::Planned => Ok(()),
+            Experts::LayersInRam(n) => write!(f, ", {n} layers in RAM"),
+            Experts::Cached => write!(f, ", expert cache"),
         }
     }
 }
@@ -71,19 +96,29 @@ impl Session {
 pub fn candidates(cpu: &Cpu, gpu: bool, cpu_too: bool) -> Vec<Setup> {
     let mut out = Vec::new();
     if gpu {
-        out.push(Setup { gpu: true, threads: None });
+        out.push(Setup { gpu: true, ..Default::default() });
     }
     if !gpu || cpu_too {
-        out.push(Setup { gpu: false, threads: None });
+        out.push(Setup::default());
         let cores = cpu.physical_cores.unwrap_or(cpu.logical_cores);
         let mut threads: Vec<u32> =
             [cpu.performance_cores, Some(cores / 2), Some(cores * 3 / 4)].into_iter().flatten().collect();
         threads.sort_unstable();
         threads.dedup();
         threads.retain(|n| *n > 0 && *n < cores);
-        out.extend(threads.into_iter().map(|n| Setup { gpu: false, threads: Some(n) }));
+        out.extend(threads.into_iter().map(|n| Setup { threads: Some(n), ..Default::default() }));
     }
     out
+}
+
+/// The same for a model with the experts of `layers` layers in RAM. The planner counts high, so a few more
+/// layers may fit on the card. `all_in_ram` says whether the RAM can hold all experts, which the cache
+/// needs.
+pub fn split_candidates(layers: u32, all_in_ram: bool) -> Vec<Setup> {
+    let on_gpu = |experts| Setup { gpu: true, threads: None, experts };
+    let fewer = [2, 4].into_iter().filter(|n| *n < layers).map(|n| Experts::LayersInRam(layers - n));
+    let cached = all_in_ram.then_some(Experts::Cached);
+    [Experts::Planned].into_iter().chain(fewer).chain(cached).map(on_gpu).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -143,9 +178,9 @@ pub fn tune(
 mod tests {
     use super::*;
 
-    const GPU: Setup = Setup { gpu: true, threads: None };
-    const CPU: Setup = Setup { gpu: false, threads: None };
-    const FOUR: Setup = Setup { gpu: false, threads: Some(4) };
+    const GPU: Setup = Setup { gpu: true, threads: None, experts: Experts::Planned };
+    const CPU: Setup = Setup { gpu: false, ..GPU };
+    const FOUR: Setup = Setup { threads: Some(4), ..CPU };
 
     fn session(prompt_seconds: f64, tokens_per_second: f64) -> Session {
         Session(vec![Sample { prompt_seconds, tokens_per_second }; 4])
@@ -170,6 +205,22 @@ mod tests {
         assert_eq!(candidates(&laptop(), false, true)[0], CPU);
         let small = Cpu { physical_cores: None, logical_cores: 1, performance_cores: None, ..laptop() };
         assert_eq!(candidates(&small, false, true), [CPU]);
+        let words = |all: Vec<Setup>| all.iter().map(Setup::to_string).collect::<Vec<_>>();
+        let split = words(split_candidates(30, true));
+        assert_eq!(
+            split,
+            ["the GPU", "the GPU, 28 layers in RAM", "the GPU, 26 layers in RAM", "the GPU, expert cache"]
+        );
+        assert_eq!(words(split_candidates(2, false)), ["the GPU"]);
+    }
+
+    #[test]
+    fn earlier_results_can_still_be_read() {
+        let old: Setup = serde_json::from_str(r#"{"gpu":true,"threads":null}"#).unwrap();
+        assert_eq!(old, GPU);
+        assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"gpu":true,"threads":null}"#);
+        let new = Setup { experts: Experts::LayersInRam(26), ..GPU };
+        assert_eq!(serde_json::from_str::<Setup>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
     }
 
     #[test]

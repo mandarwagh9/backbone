@@ -38,6 +38,11 @@ pub fn tuning() -> PathBuf {
     home().join("tuning.json")
 }
 
+/// Models that gave a usable first answer here.
+pub fn first_answers() -> PathBuf {
+    home().join("first-answers.json")
+}
+
 /// How long earlier images took.
 pub fn image_times() -> PathBuf {
     home().join("image-times.json")

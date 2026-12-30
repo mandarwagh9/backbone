@@ -131,7 +131,12 @@ fn setup(name: &str, replies: Vec<Reply>) -> Setup {
     let _ = fs::remove_dir_all(&dir);
     let server = serve(body, replies);
     let store = Store::with_source(&dir, &server.url, Duration::from_millis(1));
-    Setup { store, variant: Variant { id: "v".into(), files: vec![file], load_tested: None }, server, dir }
+    Setup {
+        store,
+        variant: Variant { id: "v".into(), files: vec![file], load_tested: None, parts: None },
+        server,
+        dir,
+    }
 }
 
 impl Setup {

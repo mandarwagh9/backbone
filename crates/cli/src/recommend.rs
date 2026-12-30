@@ -55,6 +55,10 @@ fn write(
         writeln!(o, "  Speed    unmeasured on this computer")?;
     }
 
+    if let Some(offer) = &best.offer {
+        also(o, catalog, profile, offer)?;
+    }
+
     writeln!(o, "\nWhy")?;
     for pick in &best.picks {
         let mut why = pick.reason.clone();
@@ -76,6 +80,26 @@ fn write(
         writeln!(o, "\nGet these models and open the page for chat and pictures: backbone start")?;
     }
     Ok(())
+}
+
+/// A better model that runs only when it is asked for.
+fn also(o: &mut String, catalog: &Catalog, profile: &Profile, offer: &Pick) -> std::fmt::Result {
+    writeln!(o, "\nAlso possible, but not tried by Backbone's makers")?;
+    let ram = match offer.ram_bytes {
+        0 => String::new(),
+        bytes => format!(" and {} of RAM", gib(bytes)),
+    };
+    let about = format!(
+        "{}  {} download, uses {} on {}{ram}. {}",
+        name(catalog, &offer.model_id, &offer.variant_id),
+        gib(download(catalog, offer)),
+        gib(offer.memory_bytes),
+        short_place(&offer.placement, profile),
+        offer.reason
+    );
+    para(o, "  Text     ", &about)?;
+    let id = format!("{}:{}", offer.model_id, offer.variant_id);
+    writeln!(o, "             backbone pull {id}\n             backbone run text --model {id}")
 }
 
 /// The computer and the picks in a few lines.

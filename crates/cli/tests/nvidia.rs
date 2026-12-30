@@ -132,3 +132,14 @@ fn an_engine_that_does_not_see_the_card_leaves_the_model_to_the_processor() {
     assert!(answer.contains("hello") && answer.contains("runs on the CPU"), "{answer}");
     assert!(r.events().contains("started on none"), "{}", r.events());
 }
+
+/// The engine starts, says that all is well and writes one sign over and over on the card.
+#[test]
+fn a_card_that_gives_nonsense_is_replaced_by_the_processor() {
+    let r = Rehearsal::new("garbled", &[&llama::CUDA13, &llama::RELEASE]);
+    let variables = [("STAND_IN_DEVICE", CARD), ("STAND_IN_GARBLED", "CUDA0")];
+    let answer = text(&r.run_with(&["run", "text", "hi"], &variables));
+    assert!(answer.contains("hello") && answer.contains("Trying it on the CPU"), "{answer}");
+    let events = r.events();
+    assert!(events.contains("started on CUDA0") && events.contains("started on none"), "{events}");
+}

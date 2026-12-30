@@ -17,6 +17,10 @@ pub struct Plan {
     pub download_bytes: u64,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// A better language model that this computer could hold in a way that nobody has tried. It is not
+    /// part of `picks` or of `download_bytes`, and runs only when it is asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<Pick>,
 }
 
 impl Document for Plan {
@@ -49,6 +53,13 @@ pub struct Pick {
     pub fits: bool,
     /// Estimated memory while running, including working buffers.
     pub memory_bytes: u64,
+    /// This many layers of a mixture-of-experts model keep their experts in RAM, while the rest of it
+    /// is on a graphics card.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub expert_layers_in_ram: u32,
+    /// The RAM for them, on top of `memory_bytes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ram_bytes: u64,
     /// Context length the estimate assumes. Absent for image models.
     pub context_tokens: Option<u32>,
     /// One sentence for the user.
@@ -59,6 +70,10 @@ pub struct Pick {
     /// True when Backbone has never been tested on this kind of placement.
     #[serde(default)]
     pub experimental: bool,
+}
+
+fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
+    *n == T::default()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

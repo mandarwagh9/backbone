@@ -90,6 +90,7 @@ export function waiting(run) {
   const name = nameOf(who(run.c, run.ability));
   if (s.working) return `Loading ${name} into memory.`;
   if (s.waiting && s.chats) return "Waiting for another answer to finish.";
+  if (run.thoughts) return `Thinking, ${count(run.thoughts)} tokens so far.`;
   const long = run.tokens > 3000;
   if (s.chats) return long ? `Reading about ${count(Math.round(run.tokens / 1000) * 1000)} tokens.` : "Reading the question.";
   return "Asking the model.";

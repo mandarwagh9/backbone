@@ -22,9 +22,9 @@ use std::{
 /// generation. Hashes are the ones GitHub publishes for the release.
 pub const RELEASE: Release = Release {
     name: "llama.cpp",
-    version: "b13603",
+    version: "b13815",
     licence: "MIT, https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
-    base_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13603",
+    base_url: "https://github.com/ggml-org/llama.cpp/releases/download/b13815",
     archives: ARCHIVES,
     // The largest is the one for Windows.
     unpacked: 130 << 20,
@@ -37,7 +37,7 @@ pub const RELEASE: Release = Release {
 /// For NVIDIA cards, with NVIDIA's own libraries, which have a licence of their own. The planner knows
 /// which cards and drivers it fits (`crates/planner/src/api.rs`).
 pub const CUDA13: Release = Release {
-    version: "b13603-cuda13",
+    version: "b13815-cuda13",
     licence: "MIT, https://github.com/ggml-org/llama.cpp/blob/master/LICENSE, with NVIDIA's CUDA libraries, https://docs.nvidia.com/cuda/eula/",
     archives: CUDA13_ARCHIVES,
     unpacked: UNPACKED_CUDA13,
@@ -48,7 +48,7 @@ pub const CUDA13: Release = Release {
 
 /// The same for older cards and drivers.
 pub const CUDA12: Release =
-    Release { version: "b13603-cuda12", archives: CUDA12_ARCHIVES, unpacked: UNPACKED_CUDA12, ..CUDA13 };
+    Release { version: "b13815-cuda12", archives: CUDA12_ARCHIVES, unpacked: UNPACKED_CUDA12, ..CUDA13 };
 
 const UNPACKED_CUDA13: u64 = if cfg!(windows) { 816 << 20 } else { 970 << 20 };
 const UNPACKED_CUDA12: u64 = if cfg!(windows) { 1411 << 20 } else { 1131 << 20 };
@@ -56,9 +56,9 @@ const UNPACKED_CUDA12: u64 = if cfg!(windows) { 1411 << 20 } else { 1131 << 20 }
 const CUDA13_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")) {
     &[
         (
-            "llama-b13603-bin-win-cuda-13.5-x64.zip",
-            239_839_237,
-            "0d4ee556bdafca4dd4dd4c87d4c38367e4c6df18a32652df0df24cb97c4b2c4a",
+            "llama-b13815-bin-win-cuda-13.5-x64.zip",
+            230_791_746,
+            "06ba1d488afbf7b06ad5acafeb1ece01482efd52c90d6c7c1f94951f7bd08ed4",
         ),
         (
             "cudart-llama-bin-win-cuda-13.5-x64.zip",
@@ -69,9 +69,9 @@ const CUDA13_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")
 } else if cfg!(all(windows, target_arch = "aarch64")) {
     &[
         (
-            "llama-b13603-bin-win-cuda-13.5-arm64.zip",
-            226_882_732,
-            "87ae5e39b03e93f7f08247dc5065cee0810c92b5cdf1602642a01da4dfd888d5",
+            "llama-b13815-bin-win-cuda-13.5-arm64.zip",
+            217_839_034,
+            "64aa542919e20d375aa7ef2acdd7bb455235ac5aeef3c53d1b34ecedf244b2aa",
         ),
         (
             "cudart-llama-bin-win-cuda-13.5-arm64.zip",
@@ -82,27 +82,27 @@ const CUDA13_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")
 } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
     &[
         (
-            "llama-b13603-bin-ubuntu-cuda-13.5-x64.tar.gz",
-            237_841_062,
-            "9fe54166b9dc390f66ae4cb56241792572ac5bcd4e254defb30c2710114a6224",
+            "llama-b13815-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            228_715_370,
+            "91e0767d45dff35d7a309ffd11676de1a6a5ad7bb31466ef95ad04cff66e3996",
         ),
         (
-            "cudart-llama-b13603-bin-ubuntu-cuda-13.5-x64.tar.gz",
-            444_080_032,
-            "4cdcbb9932f614153f33dcd302707ce1334f7c21110d71057034d70909183c13",
+            "cudart-llama-b13815-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            444_080_285,
+            "270e928fb8fc841ee3523340ec9e9ea303e92bce7fc4d050f42c5cd8aefc565f",
         ),
     ]
 } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
     &[
         (
-            "llama-b13603-bin-ubuntu-cuda-13.5-arm64.tar.gz",
-            233_031_752,
-            "3680dfe6dcee96b04bc0f133c69c0a6634145527226f4a62f89442aa4d2f9745",
+            "llama-b13815-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            223_736_906,
+            "573ac475cfc3a23280a19a2bfdda2e210b3b6f7e8d5fd7f1f12c38d4212dd34f",
         ),
         (
-            "cudart-llama-b13603-bin-ubuntu-cuda-13.5-arm64.tar.gz",
-            559_873_851,
-            "e5f43ce117772cdded27f61736430f42892c801b52498ae9a36d494a8be4226d",
+            "cudart-llama-b13815-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            559_873_936,
+            "4c9263c26d160fff02b6c943f145236f07cf5c106ae674fa0e1e115a8296d59d",
         ),
     ]
 } else {
@@ -112,9 +112,9 @@ const CUDA13_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")
 const CUDA12_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")) {
     &[
         (
-            "llama-b13603-bin-win-cuda-12.4-x64.zip",
-            407_689_742,
-            "a4233b55ba70efcdc54b57880601374696dca3e9b6cc47f040b7233011004139",
+            "llama-b13815-bin-win-cuda-12.4-x64.zip",
+            393_076_860,
+            "3a9d6a7140aeea0ce1cce81fcfb1d05450fc18e7dc3de36cd1b6dee08ed34b39",
         ),
         (
             "cudart-llama-bin-win-cuda-12.4-x64.zip",
@@ -125,14 +125,14 @@ const CUDA12_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")
 } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
     &[
         (
-            "llama-b13603-bin-ubuntu-cuda-12.8-x64.tar.gz",
-            253_996_432,
-            "5d0b6fbadda08ef57338fc03775922fb560d9c5dff59cafeb8c157e709eb0827",
+            "llama-b13815-bin-ubuntu-cuda-12.8-x64.tar.gz",
+            244_924_851,
+            "d39b18d61535d2dd11d6012a1dd3222b339f72bc6cf1bfc9bfda489f863554d0",
         ),
         (
-            "cudart-llama-b13603-bin-ubuntu-cuda-12.8-x64.tar.gz",
-            594_373_573,
-            "9f80dac6f196780cc5eb58780275e250aabd0b6710108cd2e6f7af7201257f3b",
+            "cudart-llama-b13815-bin-ubuntu-cuda-12.8-x64.tar.gz",
+            594_379_619,
+            "38d4cafe98e9939aaef831f360598672c0e9e1621d88c2186c67905c2548cdf6",
         ),
     ]
 } else {
@@ -141,33 +141,33 @@ const CUDA12_ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")
 
 const ARCHIVES: &[Archive] = if cfg!(all(windows, target_arch = "x86_64")) {
     &[(
-        "llama-b13603-bin-win-vulkan-x64.zip",
-        31_132_131,
-        "a29d9bf366af4c9f0c4d712990ebe2f867567b616746e66c341cc75465271b70",
+        "llama-b13815-bin-win-vulkan-x64.zip",
+        31_229_020,
+        "c030a95651ca5daf5d8a56636f00d94f67fc97779bd26741fb53b320a956a07b",
     )]
 } else if cfg!(all(windows, target_arch = "aarch64")) {
     &[(
-        "llama-b13603-bin-win-vulkan-arm64.zip",
-        20_262_787,
-        "88790df5248f41dd763a1f9c9ccd0a546b03dcae0886d13f78ab05ad9f797705",
+        "llama-b13815-bin-win-vulkan-arm64.zip",
+        20_415_647,
+        "a69bcc4acafa9a3de4aaf7f88a740ddf55d2382d8ca174c18c9540b840061002",
     )]
 } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
     &[(
-        "llama-b13603-bin-ubuntu-vulkan-x64.tar.gz",
-        29_468_469,
-        "06a00889d3c78ba3420eb9923051837fb66951243c4786eff6c7991521511d7d",
+        "llama-b13815-bin-ubuntu-vulkan-x64.tar.gz",
+        33_069_179,
+        "715a5c621501890590ccc23770e27d3538c2d058800d3d6482eb9d7d74c041a4",
     )]
 } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
     &[(
-        "llama-b13603-bin-ubuntu-vulkan-arm64.tar.gz",
-        24_887_880,
-        "22e6ce8e3e03c31a77fef9987885f400a1122e84293fc2b446a0cefe86db96e5",
+        "llama-b13815-bin-ubuntu-vulkan-arm64.tar.gz",
+        28_483_534,
+        "9577d9c33948e3392237e5cbbd84d5be9abcbe403a40957feb5d0bf0105f4b1b",
     )]
 } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     &[(
-        "llama-b13603-bin-macos-arm64.tar.gz",
-        17_895_720,
-        "31e72f2d28112a66f9e74eba0fee6a46d84c58bcd55a7d61022d164d59a79287",
+        "llama-b13815-bin-macos-arm64.tar.gz",
+        17_971_710,
+        "85c001c5f5dd957c597183fc436972e905a36fdd80bf6c7cf28655ac91af54c0",
     )]
 } else {
     &[]
@@ -187,6 +187,13 @@ pub struct Settings {
     pub context_tokens: u32,
     /// The engine's own device names, from [`devices`]. Empty means the CPU.
     pub devices: Vec<String>,
+    /// Of a mixture-of-experts model on a card, the experts of this many layers stay in RAM.
+    pub expert_layers_in_ram: u32,
+    /// All experts stay in RAM instead, and the engine copies those in use to the card.
+    pub expert_cache: bool,
+    /// The model has a table that the engine should read from the drive as it goes. On a GPU that shares
+    /// the RAM it would otherwise load the whole table.
+    pub table_on_drive: bool,
     /// `None` leaves the choice to the engine.
     pub threads: Option<u32>,
     /// Conversations at the same time. They share the context.
@@ -197,6 +204,8 @@ pub struct Settings {
 pub struct Server {
     process: Tied,
     line: Line,
+    /// Lets the model think before each answer in [`Server::chat`], and takes the pieces of its thoughts.
+    pub on_thought: Option<fn(&str)>,
 }
 
 /// The way to talk to a running model. Copies can be used from several threads.
@@ -321,7 +330,17 @@ fn arguments(s: &Settings, port: u16) -> Vec<String> {
         false => {
             add("--device", s.devices.join(","));
             add("--n-gpu-layers", "all".into());
+            if s.expert_cache {
+                // The engine measures at the start and picks the size of the cache. It leaves this much
+                // of the card free, in MiB.
+                add("--fit-target", "1024".into());
+            } else if s.expert_layers_in_ram > 0 {
+                add("--n-cpu-moe", s.expert_layers_in_ram.to_string());
+            }
         }
+    }
+    if s.table_on_drive {
+        add("--lazy-mode", "on".into());
     }
     if let Some(p) = &s.projector {
         add("--mmproj", p.display().to_string());
@@ -332,6 +351,9 @@ fn arguments(s: &Settings, port: u16) -> Vec<String> {
     }
     if let Some(n) = s.threads {
         add("--threads", n.to_string());
+    }
+    if s.expert_cache && !s.devices.is_empty() {
+        a.extend(["--cpu-moe", "--moe-cache-fit"].map(String::from));
     }
     a
 }
@@ -367,6 +389,7 @@ impl Server {
         let mut server = Server {
             process,
             line: Line { url: format!("http://127.0.0.1:{port}"), key, log: log.into(), agent: agent() },
+            on_thought: None,
         };
         let start = Instant::now();
         loop {
@@ -392,16 +415,18 @@ impl Server {
     pub fn chat(
         &mut self,
         messages: &[Value],
-        max_tokens: u32,
+        max_tokens: Option<u32>,
         on_text: &mut dyn FnMut(&str),
     ) -> Result<Reply, String> {
         let body = json!({
             "messages": messages,
+            // Without a limit, an answer ends at the latest when the memory for text is full.
             "max_tokens": max_tokens,
+            "chat_template_kwargs": { "enable_thinking": self.on_thought.is_some() },
             "stream": true,
             "stream_options": { "include_usage": true },
         });
-        let mut response = self.line.send(&body)?;
+        let mut response = self.line.send("/v1/chat/completions", &body)?;
         if response.status().as_u16() != 200 {
             let text = response.body_mut().read_to_string().unwrap_or_default();
             let message = serde_json::from_str::<Value>(&text)
@@ -410,7 +435,8 @@ impl Server {
                 .unwrap_or(text);
             return Err(format!("the engine refused the request: {message}"));
         }
-        read_reply(BufReader::new(response.body_mut().as_reader()), on_text)
+        let on_thought = self.on_thought.unwrap_or(|_| {});
+        read_reply(BufReader::new(response.body_mut().as_reader()), on_text, on_thought)
             .map_err(|e| self.line.explain(&e))
     }
 
@@ -461,19 +487,19 @@ impl Line {
         Some(answer.ok()?.status().as_u16())
     }
 
-    fn send(&self, body: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
+    fn send(&self, path: &str, body: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
         self.agent
-            .post(format!("{}/v1/chat/completions", self.url))
+            .post(format!("{}{path}", self.url))
             .header("Authorization", format!("Bearer {}", self.key))
             .header("Content-Type", "application/json")
             .send(body.to_string())
             .map_err(|e| self.explain(&format!("the engine stopped answering ({e})")))
     }
 
-    /// Sends a request in the form of OpenAI's chat API and hands back the answer unread. Dropping
-    /// the answer stops the engine.
-    pub fn forward(&self, body: &Value) -> Result<Forwarded, String> {
-        let response = self.send(body)?;
+    /// Sends a request to an address of the engine, such as `/v1/chat/completions`, and hands back the
+    /// answer unread. Dropping the answer stops the engine.
+    pub fn forward(&self, path: &str, body: &Value) -> Result<Forwarded, String> {
+        let response = self.send(path, body)?;
         let kind = response.headers().get("content-type").and_then(|k| k.to_str().ok());
         Ok(Forwarded {
             status: response.status().as_u16(),
@@ -499,7 +525,11 @@ struct Timings {
 }
 
 /// Reads the engine's stream of `data: {...}` lines.
-fn read_reply(stream: impl BufRead, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+fn read_reply(
+    stream: impl BufRead,
+    on_text: &mut dyn FnMut(&str),
+    on_thought: fn(&str),
+) -> Result<Reply, String> {
     let (mut text, mut timings, mut cut_off) = (String::new(), None, false);
     for line in stream.lines() {
         let line = line.map_err(|e| format!("the answer broke off ({e})"))?;
@@ -512,6 +542,9 @@ fn read_reply(stream: impl BufRead, on_text: &mut dyn FnMut(&str)) -> Result<Rep
             return Err(format!("the engine reported: {message}"));
         }
         let choice = &v["choices"][0];
+        if let Some(piece) = choice["delta"]["reasoning_content"].as_str() {
+            on_thought(piece);
+        }
         if let Some(piece) = choice["delta"]["content"].as_str() {
             text.push_str(piece);
             on_text(piece);
@@ -567,15 +600,25 @@ mod tests {
             projector: None,
             context_tokens: 4096,
             devices: vec![],
+            expert_layers_in_ram: 30,
+            expert_cache: false,
+            table_on_drive: false,
             threads: Some(4),
             parallel: 1,
         };
         let line = arguments(&s, 1).join(" ");
         assert!(line.contains("--device none --n-gpu-layers 0"), "{line}");
         assert!(line.contains("--alias m:v"), "{line}");
+        assert!(!line.contains("moe") && !line.contains("lazy"), "{line}");
         assert!(line.contains("--host 127.0.0.1") && line.contains("--threads 4"), "{line}");
         s.devices = vec!["Vulkan0".into(), "Vulkan1".into()];
-        assert!(arguments(&s, 1).join(" ").contains("--device Vulkan0,Vulkan1 --n-gpu-layers all"));
+        s.table_on_drive = true;
+        let line = arguments(&s, 1).join(" ");
+        assert!(line.contains("--device Vulkan0,Vulkan1 --n-gpu-layers all --n-cpu-moe 30"), "{line}");
+        assert!(line.contains("--lazy-mode on"), "{line}");
+        s.expert_cache = true;
+        let line = arguments(&s, 1).join(" ");
+        assert!(line.contains("--cpu-moe --moe-cache-fit") && !line.contains("--n-cpu-moe"), "{line}");
     }
 
     #[test]
@@ -586,6 +629,9 @@ mod tests {
             projector: Some("p.gguf".into()),
             context_tokens: 4096,
             devices: vec![],
+            expert_layers_in_ram: 0,
+            expert_cache: false,
+            table_on_drive: false,
             threads: None,
             parallel: 1,
         };
@@ -617,7 +663,7 @@ mod tests {
             "data: [DONE]\n\n"
         );
         let mut seen = Vec::new();
-        let r = read_reply(stream.as_bytes(), &mut |t| seen.push(t.to_string())).unwrap();
+        let r = read_reply(stream.as_bytes(), &mut |t| seen.push(t.to_string()), |_| {}).unwrap();
         assert_eq!((r.text.as_str(), seen.len()), ("Hello", 2));
         assert_eq!((r.prompt_tokens, r.tokens, r.tokens_per_second), (23, 2, 20.0));
         assert!(r.cut_off && r.prompt_seconds == 0.5);
@@ -626,9 +672,9 @@ mod tests {
     #[test]
     fn a_broken_stream_is_an_error() {
         let half = "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n";
-        assert!(read_reply(half.as_bytes(), &mut |_| {}).is_err());
+        assert!(read_reply(half.as_bytes(), &mut |_| {}, |_| {}).is_err());
         let failed = "data: {\"error\":{\"message\":\"out of memory\"}}\n\n";
-        assert!(read_reply(failed.as_bytes(), &mut |_| {}).unwrap_err().contains("out of memory"));
+        assert!(read_reply(failed.as_bytes(), &mut |_| {}, |_| {}).unwrap_err().contains("out of memory"));
     }
 
     /// Written after the engine's source code, which names the GPUs of a Mac this way.

@@ -199,6 +199,68 @@
         "sha256"
       ]
     },
+    "Parts": {
+      "description": "What the weights of a mixture-of-experts model are made of. The rest of the weights is read for\nevery token.",
+      "type": "object",
+      "properties": {
+        "embedding_bytes": {
+          "description": "Read one row at a time, and always from RAM.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "expert_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "expert_layers": {
+          "description": "How many layers have experts.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "experts": {
+          "description": "Experts in each layer, and how many of them work on one token.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "experts_used": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "on_drive_bytes": {
+          "description": "A table that the engine reads from the drive row by row while it writes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "smallest_expert_layer_bytes": {
+          "description": "Layers differ in size. This many bytes leave a graphics card with each one, or more.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "unused_bytes": {
+          "description": "Layers for guessing several tokens ahead. The engine skips them unless it is told to use them.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "on_drive_bytes",
+        "unused_bytes",
+        "embedding_bytes",
+        "expert_bytes",
+        "expert_layers",
+        "smallest_expert_layer_bytes",
+        "experts",
+        "experts_used"
+      ]
+    },
     "Quality": {
       "description": "Backbone's own ordering. Higher is preferred when several models fit.",
       "type": "object",
@@ -224,11 +286,6 @@
         {
           "type": "object",
           "properties": {
-            "active_fraction": {
-              "description": "Share of the weights read for each generated token. 1 for ordinary models, less for\nmixture-of-experts models, which use only a few experts at a time.",
-              "type": "number",
-              "format": "double"
-            },
             "kind": {
               "type": "string",
               "const": "language"
@@ -255,8 +312,7 @@
             "kind",
             "max_context_tokens",
             "kv_bytes_per_token",
-            "overhead_bytes",
-            "active_fraction"
+            "overhead_bytes"
           ]
         },
         {
@@ -330,6 +386,17 @@
             "null"
           ],
           "default": null
+        },
+        "parts": {
+          "description": "Only for mixture-of-experts models. For the others, every byte of the weights is in memory\nand is read for each token.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parts"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

@@ -4,6 +4,26 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- Coding agents can use Backbone. It answers in the forms of Claude Code (`/v1/messages`) and Codex (`/v1/responses`), and the page shows the settings for both.
+- Longer texts: up to 131,072 tokens where memory is left over, and any length from 4,096 to 262,144 with `--context` for `plan`, `serve` and `start`.
+- Models can think before they answer: a setting in the chat, `run text --think`, and `reasoning_effort` in the API. The page and the API keep thoughts apart from the answer.
+- After a model has loaded for the first time, it has to answer a small question. If the answer is noise, Backbone tries another engine, the processor, and then another downloaded model.
+- "Also possible": a better mixture-of-experts model that would run with some of its experts in RAM. It never becomes the recommendation, because nobody has tried it on a graphics card with Backbone.
+- Two smaller versions of Qwen4 35B A3B (`iq3_xxs`, `iq4_xs`), for graphics cards with 24 GB and Macs with 32 GB.
+
+### Changed
+
+- llama.cpp b13815 in place of b13603. The older engine is deleted after the new one is installed.
+- An answer may be as long as the room for text allows. It ended after 2,048 tokens before.
+
+### Fixed
+
+- Qwen4 35B A3B was counted 10.7 to 20.3 GiB too large, because the engine reads one of its two files from the drive. It now fits on a card with 24 GB (`iq4_xs`, 22.3 GiB with 65,536 tokens), and the largest version takes 40.0 GiB with 131,072 tokens, where 0.1.0 says 59.4 GiB with 32,768.
+- The working memory of the engine grows by 4 KiB per token. The sums were up to 8% too high for short texts and up to 4.6% too low for 131,072 tokens. At 32,768 tokens they stay the same.
+- Requests with more than one instruction failed with the Qwen models.
+
 ## [0.1.0] - 2026-12-29
 
 The first version.

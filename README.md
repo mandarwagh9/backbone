@@ -5,9 +5,9 @@
 </picture>
 </h1>
 
-Backbone finds the AI models that fit your computer, shows the arithmetic behind every choice, downloads them and runs them. You get a model that writes text, one that reads pictures and one that makes them. They run on your own machine, and you use them through a page in the browser, a command line or an OpenAI-style API.
+Backbone finds the AI models that fit your computer, shows the arithmetic behind every choice, downloads them and runs them. You get a model that writes text, one that reads pictures and one that makes them. They run on your own machine, and you use them through a page in the browser, a command line, or an API in the form of OpenAI's and Anthropic's.
 
-[Quick start](#quick-start) | [How it chooses](#it-shows-its-working) | [Picks for 12 computers](#what-it-picks-for-other-computers) | [Examples](#use-it) | [Hardware](#will-it-run-on-my-hardware) | [Speed](#speed) | [Build it](#build-it-from-source) | [User guide](docs/user-guide.md)
+[Quick start](#quick-start) | [How it chooses](#it-shows-its-working) | [Picks for 12 computers](#what-it-picks-for-other-computers) | [Examples](#use-it) | [Coding agents](#coding-agents) | [Hardware](#will-it-run-on-my-hardware) | [Speed](#speed) | [Build it](#build-it-from-source) | [User guide](docs/user-guide.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="design/demo-still.webp">
@@ -17,6 +17,8 @@ Backbone finds the AI models that fit your computer, shows the arithmetic behind
 Recorded on a laptop with 16 GB of RAM and a built-in Intel GPU. The strip at the bottom says where waiting is shortened.
 
 Version 0.1.0 is early. That laptop is the only real computer it has run models on. It has never run on an NVIDIA card, an AMD card or a real Mac, and [reports are welcome](#will-it-run-on-my-hardware).
+
+This page describes the source code of today. The packages hold 0.1.0, which lacks what the [changelog](CHANGELOG.md) lists under "Unreleased": coding agents, longer texts, thinking, and corrected figures for Qwen4 35B A3B. [Build it from source](#build-it-from-source) to have them now.
 
 ## Quick start
 
@@ -60,12 +62,12 @@ For models     7.2 GiB of the 15.7 GiB that the GPU shares with the system, with
 Text models that fit, in GiB. Blank: does not fit. In brackets: recommended.
 
   Tokens of text
-    256k  4.3   4.6   5.7   6.4
-    128k  2.8   3.1   4.2   4.9
-     64k  2.0   2.3   3.4   4.1   6.4   7.1
+    256k  5.2   5.4   6.5
+    128k  3.2   3.4   4.5   5.2
+     64k  2.2   2.4   3.5   4.2   6.5
      32k  1.7   1.9   3.0   3.7  [5.4]  6.1   7.0
-     16k  1.5   1.7   2.9   3.5   4.9   5.6   6.5
-      8k  1.4   1.6   2.8   3.4   4.6   5.4   6.3
+     16k  1.4   1.7   2.8   3.5   4.8   5.6   6.4
+      8k  1.3   1.6   2.7   3.4   4.5   5.3   6.2
 
   Bits      4     8     4     8     4     6     8     4
   Size   0.8B  0.8B    2B    2B    4B    4B    4B    9B
@@ -73,10 +75,11 @@ Text models that fit, in GiB. Blank: does not fit. In brackets: recommended.
 
 Recommended
   Text     Qwen3.5 4B (q4_k_m)       3.18 GiB download, uses 5.39 GiB on the GPU
-           Measured: 11.8 tokens per second on the GPU, llama.cpp b13603,
-           context 32768 (3 runs, 2026-12-23)
   Vision   Qwen3.5 4B (q4_k_m)       the same model, no extra download
   Image    FLUX.2 klein 4B (q4_k_m)  5.06 GiB download, uses 5.25 GiB on the GPU
+           Measured: 196.4 seconds per image on GPU, stable-diffusion.cpp
+           master-1282-96eeca1, 1024x1024, 4 steps, with loading, in normal use
+           (3 runs, 2026-12-25)
 
 Why
   Text     The best language model that fits in 7.2 GiB and should still answer
@@ -86,7 +89,7 @@ Why
            next step up, FLUX.2 klein 4B (q8_0), needs about 8.5 GiB.
 ```
 
-You can follow each number. The 5.39 GiB are 3.18 for the files, 1.00 for 32k tokens of text and 1.21 of working memory. The room for models starts from what the GPU offers, and there the sources disagree. `backbone doctor` lists them all and says which one it believes:
+You can follow each number. The 5.39 GiB are 3.18 for the files, 1.12 for 32k tokens of text and 1.09 of working memory. The room for models starts from what the GPU offers, and there the sources disagree. `backbone doctor` lists them all and says which one it believes:
 
 ```
   Memory according to each source
@@ -114,18 +117,20 @@ The first row is the real laptop. All others are hardware profiles written by ha
 |---|---|---|---|---|
 | **Intel Arc laptop, 16 GB of RAM** | 7.2 GiB | Qwen3.5 4B `q4_k_m`, 5.4 GiB | FLUX.2 klein 4B `q4_k_m`, 5.3 GiB | in turns |
 | No GPU, 8 GB of RAM | 4.0 GiB | Qwen3.5 2B `q8_0`, 3.7 GiB | SDXS 512 `q8_0`, 1.0 GiB | in turns |
-| No GPU, 64 GB of RAM | 57.6 GiB | Qwen4 35B A3B `q6_k`, 51.0 GiB | SDXS 512 `q8_0`, 1.0 GiB | together |
+| No GPU, 64 GB of RAM | 57.6 GiB | Qwen4 35B A3B `q4_k_m`, 24.4 GiB | SDXS 512 `q8_0`, 1.0 GiB | together |
 | RTX 4060, 8 GB | 7.0 GiB | Qwen3.5 4B `q6_k`, 6.1 GiB | FLUX.2 klein 4B `q4_k_m`, 5.3 GiB | in turns |
 | RTX 3060, 12 GB | 11.0 GiB | Qwen3.5 9B `q6_k`, 10.1 GiB | Z-Image-Turbo `q4_k_m`, 8.1 GiB | in turns |
-| RTX 4090, 24 GB | 23.0 GiB | Qwen3.8 27B `q4_k_m`, 20.2 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
-| 2 x RTX 3090, 48 GB | 43.7 GiB | Qwen4 35B A3B `q4_k_m`, 36.3 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
-| RTX PRO 6000, 96 GB | 94.6 GiB | Qwen4 35B A3B `q8_0`, 59.4 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | together |
-| 4 x RTX PRO 6000, 384 GB | 359.5 GiB | GLM-5.3-Flash `q6_k_xl`, 289.4 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | together |
-| Ryzen AI Max+ 395, 128 GB | 110.2 GiB | Qwen4 35B A3B `q6_k`, 51.0 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | together |
+| RTX 4090, 24 GB | 23.0 GiB | Qwen4 35B A3B `iq4_xs`, 22.3 GiB with 64k | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
+| 2 x RTX 3090, 48 GB | 43.7 GiB | Qwen4 35B A3B `q8_0`, 40.0 GiB with 128k | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
+| RTX PRO 6000, 96 GB | 94.6 GiB | Qwen4 35B A3B `q8_0`, 40.0 GiB with 128k | Z-Image-Turbo `bf16`, 21.1 GiB | together |
+| 4 x RTX PRO 6000, 384 GB | 359.5 GiB | GLM-5.3-Flash `q6_k_xl`, 283.2 GiB with 16k | Z-Image-Turbo `bf16`, 21.1 GiB | together |
+| Ryzen AI Max+ 395, 128 GB | 110.2 GiB | Qwen4 35B A3B `q4_k_m`, 26.7 GiB with 128k | Z-Image-Turbo `bf16`, 21.1 GiB | together |
 | Mac M4, 16 GB | 10.1 GiB | Qwen3.5 9B `q4_k_m`, 8.4 GiB | Z-Image-Turbo `q4_k_m`, 8.1 GiB | in turns |
 | Mac M2 Max, 32 GB | 22.2 GiB | Qwen3.8 27B `q4_k_m`, 20.2 GiB | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
 
-The sizes are memory in use with 32k tokens of text (16k with the four cards). "In turns" means that Backbone unloads one model before it loads the other.
+The sizes are memory in use with 32k tokens of text, or with the number beside them. "In turns" means that Backbone unloads one model before it loads the other.
+
+Qwen4 35B A3B has a second file, a table of 10.7 or 20.3 GiB. The engine reads it from the drive while it writes, so it takes no room on the card and belongs on an SSD. On a card of 8 or 12 GB, Backbone also offers this model with most of its experts in RAM (11.0 GiB on the 12 GB card and 15.5 GiB of RAM). You have to choose that by name, because nobody has tried it with Backbone.
 
 You can ask about a computer that you do not have, for example before you buy a card. The [profiles](fixtures/profiles) are plain JSON, so copy one and change the numbers. They come with the source code:
 
@@ -138,9 +143,10 @@ backbone plan --profile fixtures/profiles/sim-gpu-24gb.json
 | | |
 |---|---|
 | Program | One file of 15 MB, written in Rust. It needs no Python, Docker or administrator rights |
-| Engines | Official builds of [llama.cpp](https://github.com/ggml-org/llama.cpp) b13603 and [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) master-1282, run as separate processes. If one crashes, Backbone goes on |
-| Models | [10 models in 25 sizes](catalog/README.md#the-models), from 0.6 to 273 GiB: Qwen, GLM, FLUX.2 klein, Z-Image-Turbo and SDXS. All their licences allow commercial use |
+| Engines | Official builds of [llama.cpp](https://github.com/ggml-org/llama.cpp) b13815 and [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) master-1282, run as separate processes. If one crashes, Backbone goes on |
+| Models | [10 models in 27 sizes](catalog/README.md#the-models), from 0.6 to 273 GiB: Qwen, GLM, FLUX.2 klein, Z-Image-Turbo and SDXS. All their licences allow commercial use |
 | Files | GGUF and safetensors only, pinned to a commit and checked by SHA-256 |
+| Check | After a model has loaded for the first time, it has to answer a small question. If the answer is noise, Backbone tries another engine, then the processor, then another model |
 | Memory | One model at a time. It loads with the first request that needs it and leaves after 10 minutes without one |
 | Network | Listens on `127.0.0.1` only. Downloads come from Hugging Face and GitHub. No telemetry, no account |
 
@@ -196,6 +202,33 @@ print(answer.choices[0].message.content)
 
 `text`, `vision` and `image` stand for the best model of each kind that you have and that fits. You can also name one, such as `qwen3.5-4b`. Streaming, tools, JSON schemas, pictures as input and `/v1/images/generations` work too. The guide has [an example with all three models](docs/user-guide.md#text-a-picture-and-json-in-one-program) and [every address](docs/user-guide.md#use-the-models-from-other-programs).
 
+### Coding agents
+
+Backbone also answers in the forms that Claude Code (`/v1/messages`) and Codex (`/v1/responses`) use. They send long instructions before your question, so keep room for more text:
+
+```sh
+backbone start --context 65536
+```
+
+For Claude Code, save this as `backbone.json` and start `claude --settings backbone.json`:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8642",
+    "ANTHROPIC_AUTH_TOKEN": "any text",
+    "ANTHROPIC_MODEL": "text",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "text",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "text",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "text",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "65536",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8192"
+  }
+}
+```
+
+The page shows this with your address, and [the guide](docs/user-guide.md#coding-agents) has the settings for Codex. Do not expect the work of a large hosted model. On the laptop, Qwen3.5 4B repaired a wrong line in a Python file of 8 lines in 78 seconds, on the processor and with only two tools (`claude --bare`). The full Claude Code sent 14,370 tokens before the first word. Qwen3.5 2B read those in 69 seconds on the GPU and then did not finish the task.
+
 ### An agent that reads a folder
 
 An agent is a text file with instructions and one folder. It reads plain text, PDF, Word, Excel, PowerPoint and OpenDocument files. It cannot change anything, leave the folder or go online. In the folder of the source code:
@@ -238,7 +271,7 @@ If you have hardware from a row that says "never run", you can help. `backbone c
 
 ## Speed
 
-Measured on the laptop (Intel Core Ultra 5 125H, 16 GB of RAM, Intel Arc Graphics), 22 to 25 December 2026, on mains power:
+Measured on the laptop (Intel Core Ultra 5 125H, 16 GB of RAM, Intel Arc Graphics), 22 to 25 December 2026, on mains power, with llama.cpp b13603. On 30 December b13815 wrote the same answers at about the same speed.
 
 | Work | Model | GPU | Processor |
 |---|---|---|---|

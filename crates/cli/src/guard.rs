@@ -4,7 +4,7 @@
 //! When memory is short, an unused model makes room. A running answer or picture is finished, and
 //! stopped only when the computer is almost out of memory.
 
-use backbone_schemas::{DeviceKind, LiveState, Placement, Profile};
+use backbone_schemas::{DeviceKind, LiveState, Pick, Placement, Profile};
 use std::{
     collections::VecDeque,
     fs,
@@ -85,9 +85,12 @@ fn extra(times: u32, ago: Duration) -> u64 {
     if ago < WARY { u64::from(times.min(MOST_EXTRA)) * SHORT } else { 0 }
 }
 
-/// Whether a model in this place takes RAM. One on a card of its own would give almost none back.
-pub fn holds_ram(profile: &Profile, place: &Placement) -> bool {
-    let Placement::Gpu { devices } = place else { return true };
+/// Whether a model in this place takes RAM. One that is wholly on a card would give almost none back.
+pub fn holds_ram(profile: &Profile, pick: &Pick) -> bool {
+    if pick.ram_bytes > 0 {
+        return true;
+    }
+    let Placement::Gpu { devices } = &pick.placement else { return true };
     let mut used = profile.devices.iter().filter(|d| devices.contains(&d.id));
     used.any(|d| d.kind != DeviceKind::Discrete || d.memory.shared_with_ram)
 }
@@ -246,10 +249,16 @@ mod tests {
     #[test]
     fn only_models_in_ram_are_watched() {
         let profile = |text| Profile::from_json(text).unwrap();
-        let gpu = Placement::Gpu { devices: vec!["gpu0".into()] };
+        let on = |placement| {
+            let laptop = profile(include_str!("../../../fixtures/profiles/laptop-core-ultra-5-125h.json"));
+            let plan = backbone_planner::plan(&laptop, &crate::catalog(), &Default::default());
+            Pick { placement, ..plan.picks[0].clone() }
+        };
+        let (gpu, cpu) = (on(Placement::Gpu { devices: vec!["gpu0".into()] }), on(Placement::Cpu));
         let laptop = profile(include_str!("../../../fixtures/profiles/laptop-core-ultra-5-125h.json"));
         let card = profile(include_str!("../../../fixtures/profiles/sim-gpu-8gb.json"));
-        assert!(holds_ram(&laptop, &gpu) && holds_ram(&laptop, &Placement::Cpu));
-        assert!(!holds_ram(&card, &gpu) && holds_ram(&card, &Placement::Cpu));
+        assert!(holds_ram(&laptop, &gpu) && holds_ram(&laptop, &cpu));
+        assert!(!holds_ram(&card, &gpu) && holds_ram(&card, &cpu));
+        assert!(holds_ram(&card, &Pick { ram_bytes: 1, ..gpu }), "its experts are in RAM");
     }
 }

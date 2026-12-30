@@ -109,6 +109,7 @@ impl Dice {
             image_alone: self.below(5) == 0,
             any_speed: self.below(5) == 0,
             disk_free_bytes: (self.below(3) == 0).then(|| self.bytes()),
+            context: (self.below(3) == 0).then(|| self.one(&[4_096, 50_000, 131_072, 262_144, 999_999])),
             ..Default::default()
         }
     }

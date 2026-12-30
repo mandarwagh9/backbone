@@ -20,7 +20,7 @@ fn variant(bytes: u64) -> Variant {
         bytes,
         sha256: "0".repeat(64),
     };
-    Variant { id: "v".into(), files: vec![file], load_tested: None }
+    Variant { id: "v".into(), files: vec![file], load_tested: None, parts: None }
 }
 
 /// As after a laptop wakes up in another network: the connection is open and nothing comes.

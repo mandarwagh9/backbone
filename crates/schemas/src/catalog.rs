@@ -14,7 +14,7 @@ pub struct Catalog {
 }
 
 impl Document for Catalog {
-    const SCHEMA: &'static str = "backbone.catalog/1";
+    const SCHEMA: &'static str = "backbone.catalog/2";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -69,9 +69,6 @@ pub enum Sizing {
         kv_bytes_per_token: u64,
         /// Working buffers, on top of weights and cache.
         overhead_bytes: u64,
-        /// Share of the weights read for each generated token. 1 for ordinary models, less for
-        /// mixture-of-experts models, which use only a few experts at a time.
-        active_fraction: f64,
     },
     Diffusion {
         width: u32,
@@ -104,6 +101,30 @@ pub struct Variant {
     /// has run it yet, and users are told so.
     #[serde(default)]
     pub load_tested: Option<String>,
+    /// Only for mixture-of-experts models. For the others, every byte of the weights is in memory
+    /// and is read for each token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Parts>,
+}
+
+/// What the weights of a mixture-of-experts model are made of. The rest of the weights is read for
+/// every token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Parts {
+    /// A table that the engine reads from the drive row by row while it writes.
+    pub on_drive_bytes: u64,
+    /// Layers for guessing several tokens ahead. The engine skips them unless it is told to use them.
+    pub unused_bytes: u64,
+    /// Read one row at a time, and always from RAM.
+    pub embedding_bytes: u64,
+    pub expert_bytes: u64,
+    /// How many layers have experts.
+    pub expert_layers: u32,
+    /// Layers differ in size. This many bytes leave a graphics card with each one, or more.
+    pub smallest_expert_layer_bytes: u64,
+    /// Experts in each layer, and how many of them work on one token.
+    pub experts: u32,
+    pub experts_used: u32,
 }
 
 impl Model {
@@ -117,8 +138,33 @@ impl Variant {
         self.files.iter().map(|f| f.bytes).sum()
     }
 
+    fn weights(&self) -> u64 {
+        self.files.iter().filter(|f| f.role == FileRole::Weights).map(|f| f.bytes).sum()
+    }
+
+    /// The part of the files that has to be in memory.
+    pub fn loaded_bytes(&self) -> u64 {
+        let left_out = self.parts.as_ref().map_or(0, |p| p.on_drive_bytes.saturating_add(p.unused_bytes));
+        self.total_bytes().saturating_sub(left_out)
+    }
+
+    /// Bytes of weights that are read to write one token.
+    pub fn read_per_token(&self) -> u64 {
+        let Some(p) = &self.parts else { return self.weights() };
+        let some = [p.on_drive_bytes, p.unused_bytes, p.embedding_bytes, p.expert_bytes];
+        let always = some.iter().fold(self.weights(), |left, b| left.saturating_sub(*b));
+        always + p.used(p.expert_bytes)
+    }
+
     pub fn file(&self, role: FileRole) -> Option<&ModelFile> {
         self.files.iter().find(|f| f.role == role)
+    }
+}
+
+impl Parts {
+    /// The share of these experts that works on one token.
+    pub fn used(&self, bytes: u64) -> u64 {
+        (bytes as f64 * f64::from(self.experts_used) / f64::from(self.experts.max(1))) as u64
     }
 }
 
@@ -199,6 +245,18 @@ impl Catalog {
                     && v.file(FileRole::VisionProjector).is_none()
                 {
                     bad(format!("variant {} needs a vision projector", v.id));
+                }
+                if let Some(p) = &v.parts {
+                    let sum = [p.on_drive_bytes, p.unused_bytes, p.embedding_bytes, p.expert_bytes]
+                        .iter()
+                        .try_fold(0u64, |sum, b| sum.checked_add(*b));
+                    let layers = p.smallest_expert_layer_bytes.checked_mul(p.expert_layers.into());
+                    if sum.is_none_or(|sum| sum > v.weights())
+                        || layers.is_none_or(|all| all == 0 || all > p.expert_bytes)
+                        || !(1..=p.experts).contains(&p.experts_used)
+                    {
+                        bad(format!("the parts of variant {} do not add up", v.id));
+                    }
                 }
                 for f in &v.files {
                     if f.bytes == 0 {

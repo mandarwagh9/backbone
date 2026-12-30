@@ -57,6 +57,12 @@ fn summary(p: &Plan) -> String {
             writeln!(s, "          passed over {} {}: {}", r.model_id, r.variant_id, r.why_not).unwrap();
         }
     }
+    if let Some(k) = &p.offer {
+        let place = if k.placement == Placement::Cpu { "cpu" } else { "gpu" };
+        let (need, ram, context) = (gb(k.memory_bytes), gb(k.ram_bytes), k.context_tokens.unwrap());
+        let (model, file, layers) = (&k.model_id, &k.variant_id, k.expert_layers_in_ram);
+        writeln!(s, "offer     {model} {file} on {place}, {need}, context {context}, {layers} layers of experts in RAM with {ram}").unwrap();
+    }
     for n in &p.notes {
         writeln!(s, "note      {n}").unwrap();
     }
@@ -132,9 +138,27 @@ fn a_small_card_makes_images_while_text_runs_from_ram() {
 }
 
 #[test]
-fn a_24_gb_card_gets_a_long_context() {
-    let p = plan(&profile("sim-gpu-24gb"), &catalog(), &Options::default());
-    assert_eq!(p.pick(Ability::Text).unwrap().context_tokens, Some(32_768));
+fn a_very_long_context_takes_no_memory_that_others_need() {
+    let c = catalog();
+    let length = |name: &str, context| {
+        let p = plan(&profile(name), &c, &Options { context, ..Default::default() });
+        let pick = p.pick(Ability::Text).unwrap().clone();
+        (pick.context_tokens.unwrap(), pick.fits, c.model(&pick.model_id).unwrap().quality.rank)
+    };
+    assert_eq!(length("sim-gpu-24gb", None).0, 65_536);
+    assert_eq!(length("sim-gpu-48gb-no-vulkan", None).0, 131_072);
+    assert_eq!(length("sim-shared-128gb", None).0, 131_072);
+    for shared in ["laptop-core-ultra-5-125h", "sim-mac-m2-max-32gb", "sim-cpu-only-64gb"] {
+        assert!(length(shared, None).0 <= 32_768, "{shared}");
+    }
+    // Whoever asks for a length gets it, with a smaller model if it has to be.
+    for tokens in [5_000, 65_536, 262_144] {
+        let (has, fits, rank) = length("laptop-core-ultra-5-125h", Some(tokens));
+        assert!(has == tokens && fits && rank <= length("laptop-core-ultra-5-125h", None).2, "{tokens}");
+    }
+    // Only the largest models read a million tokens, and the laptop has no room for one.
+    assert!(length("sim-gpu-96gb", Some(1_000_000)).1);
+    assert!(!length("laptop-core-ultra-5-125h", Some(1_000_000)).1);
 }
 
 #[test]
@@ -293,8 +317,62 @@ fn no_reading_at_all_does_not_crash_the_planner() {
 fn memory_need_counts_files_cache_and_buffers() {
     let c = catalog();
     let m = c.model("qwen3.5-4b").unwrap();
-    // 3.41 GB of files, 32,768 bytes for each of 8,192 tokens, 1.3 GB of buffers.
+    // 3.41 GB of files, 32,768 + 4,096 bytes for each of 8,192 tokens, 1.166 GB of buffers.
     let need = language_bytes(m, &m.variants[0], 8192);
-    assert_eq!(need, m.variants[0].total_bytes() + 268_435_456 + 1_300_000_000);
+    assert_eq!(need, m.variants[0].total_bytes() + 301_989_888 + 1_166_000_000);
     assert_eq!(pools(&profile("laptop-core-ultra-5-125h")).len(), 2, "integrated GPU and CPU");
+}
+
+/// Computers with one card, from small to large. More memory never makes the split worse.
+#[test]
+fn an_offer_fits_on_every_computer() {
+    let c = catalog();
+    let mut p = profile("sim-gpu-12gb");
+    let gib = |n: u64| n << 30;
+    let mut seen = 0;
+    for ram in [8, 16, 24, 32, 48, 64, 96, 128] {
+        let mut before: Option<(u32, u64)> = None;
+        for half_gibs in 4..=80 {
+            p.ram.total_bytes = gib(ram);
+            p.devices[0].memory.usable_bytes = Some(gib(half_gibs) / 2);
+            let plan = plan(&p, &c, &Options::default());
+            let Some(k) = plan.offer else { continue };
+            seen += 1;
+            let at = format!("{ram} GiB of RAM, {} GiB on the card: {k:?}", half_gibs as f64 / 2.0);
+            let m = c.model(&k.model_id).unwrap();
+            let v = m.variant(&k.variant_id).unwrap();
+            let context = k.context_tokens.unwrap();
+            assert!(k.fits && k.experimental && k.ability == Ability::Text, "{at}");
+            assert!(m.quality.rank >= c.model(&plan.picks[0].model_id).unwrap().quality.rank, "{at}");
+            if k.placement == Placement::Cpu {
+                assert_eq!((k.expert_layers_in_ram, k.ram_bytes), (0, 0), "{at}");
+                assert!(k.memory_bytes < gib(ram), "{at}");
+                continue;
+            }
+            assert!(k.memory_bytes <= gib(half_gibs) / 2, "{at}");
+            assert!(k.ram_bytes <= gib(ram) / 2, "{at}");
+            let parts = v.parts.as_ref().unwrap();
+            assert!((1..=parts.expert_layers).contains(&k.expert_layers_in_ram), "{at}");
+            // Nothing got lost between the card and the RAM.
+            assert!(k.memory_bytes + k.ram_bytes >= language_bytes(m, v, context), "{at}");
+            let now = (k.expert_layers_in_ram, v.total_bytes());
+            if let Some((layers, bytes)) = before {
+                assert!(now.1 > bytes || (now.1 == bytes && now.0 <= layers), "{at}, before {before:?}");
+            }
+            before = Some(now);
+        }
+    }
+    assert!(seen > 100, "only {seen} offers were looked at");
+}
+
+/// A model that reads a table from the drive needs the rest of the RAM for it.
+#[test]
+fn on_shared_memory_such_a_model_is_only_recommended_up_to_half() {
+    for (name, recommended) in [("sim-cpu-only-64gb", true), ("sim-mac-m2-max-32gb", false)] {
+        let plan = plan(&profile(name), &catalog(), &Options::default());
+        let is_it = |p: &Pick| p.model_id == "qwen4-35b-a3b";
+        assert_eq!(is_it(plan.pick(Ability::Text).unwrap()), recommended, "{name}");
+        assert_eq!(plan.offer.as_ref().is_some_and(is_it), !recommended, "{name}");
+        assert!(plan.notes.iter().any(|n| n.contains("belong on an SSD")), "{name}");
+    }
 }

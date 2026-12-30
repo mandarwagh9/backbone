@@ -198,7 +198,8 @@ fn not_running() -> Result<(), String> {
 }
 
 /// Downloads can be fetched again. Agents are the person's own work and always stay.
-const DOWNLOADS: [&str; 5] = ["models", "engines", "logs", "tuning.json", "image-times.json"];
+const DOWNLOADS: [&str; 6] =
+    ["models", "engines", "logs", "tuning.json", "first-answers.json", "image-times.json"];
 
 fn models(options: &Uninstall) -> Result<(), String> {
     let home = paths::home();

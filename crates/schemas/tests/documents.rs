@@ -78,12 +78,7 @@ fn catalog() -> Catalog {
                 url: "https://example.com".into(),
             },
             engine: EngineKind::LlamaCpp,
-            sizing: Sizing::Language {
-                max_context_tokens: 4096,
-                kv_bytes_per_token: 100,
-                overhead_bytes: 5,
-                active_fraction: 1.0,
-            },
+            sizing: Sizing::Language { max_context_tokens: 4096, kv_bytes_per_token: 100, overhead_bytes: 5 },
             quality: Quality { rank: 1, basis: "test".into() },
             added: "2026-12-22".into(),
             review_by: "2027-03-22".into(),
@@ -94,6 +89,7 @@ fn catalog() -> Catalog {
                     file(FileRole::VisionProjector, "sub/mmproj.gguf"),
                 ],
                 load_tested: None,
+                parts: None,
             }],
         }],
     }
@@ -112,6 +108,8 @@ fn plan() -> Plan {
             placement: Placement::Gpu { devices: vec!["gpu0".into()] },
             fits: true,
             memory_bytes: 25,
+            expert_layers_in_ram: 0,
+            ram_bytes: 0,
             context_tokens: Some(4096),
             reason: "It fits.".into(),
             runner_up: None,
@@ -127,6 +125,7 @@ fn plan() -> Plan {
         residency: Residency::TakeTurns,
         download_bytes: 20,
         notes: vec![],
+        offer: None,
     }
 }
 

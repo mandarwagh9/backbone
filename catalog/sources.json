@@ -1,6 +1,6 @@
 {
-  "schema": "backbone.catalog/1",
-  "updated": "2026-12-22",
+  "schema": "backbone.catalog/2",
+  "updated": "2026-12-30",
   "models": [
     {
       "id": "qwen3.5-0.8b",
@@ -19,9 +19,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 12288,
-        "overhead_bytes": 650000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 16384,
+        "overhead_bytes": 516000000
       },
       "quality": {
         "rank": 10,
@@ -80,9 +79,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 12288,
-        "overhead_bytes": 920000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 16384,
+        "overhead_bytes": 786000000
       },
       "quality": {
         "rank": 20,
@@ -140,9 +138,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 32768,
-        "overhead_bytes": 1300000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 36864,
+        "overhead_bytes": 1166000000
       },
       "quality": {
         "rank": 30,
@@ -216,9 +213,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 32768,
-        "overhead_bytes": 1400000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 36864,
+        "overhead_bytes": 1266000000
       },
       "quality": {
         "rank": 40,
@@ -291,9 +287,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 65536,
-        "overhead_bytes": 2000000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 69632,
+        "overhead_bytes": 1866000000
       },
       "quality": {
         "rank": 60,
@@ -366,9 +361,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 1048576,
-        "kv_bytes_per_token": 20480,
-        "overhead_bytes": 2200000000,
-        "active_fraction": 0.058
+        "kv_bytes_per_token": 24576,
+        "overhead_bytes": 1466000000
       },
       "quality": {
         "rank": 70,
@@ -377,6 +371,36 @@
       "added": "2026-12-22",
       "review_by": "2027-03-22",
       "variants": [
+        {
+          "id": "iq3_xxs",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
+          "id": "iq4_xs",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
         {
           "id": "q4_k_m",
           "files": [
@@ -442,8 +466,7 @@
         "kind": "language",
         "max_context_tokens": 1048576,
         "kv_bytes_per_token": 720896,
-        "overhead_bytes": 6000000000,
-        "active_fraction": 0.056
+        "overhead_bytes": 6000000000
       },
       "quality": {
         "rank": 90,

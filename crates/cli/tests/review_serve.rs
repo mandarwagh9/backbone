@@ -194,6 +194,9 @@ fn the_time_limit_for_loading_holds() {
         projector: None,
         context_tokens: 4096,
         devices: vec![],
+        expert_layers_in_ram: 0,
+        expert_cache: false,
+        table_on_drive: false,
         threads: None,
         parallel: 1,
     };

@@ -1,6 +1,6 @@
 {
-  "schema": "backbone.catalog/1",
-  "updated": "2026-12-22",
+  "schema": "backbone.catalog/2",
+  "updated": "2026-12-30",
   "models": [
     {
       "id": "qwen3.5-0.8b",
@@ -19,9 +19,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 12288,
-        "overhead_bytes": 650000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 16384,
+        "overhead_bytes": 516000000
       },
       "quality": {
         "rank": 10,
@@ -92,9 +91,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 12288,
-        "overhead_bytes": 920000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 16384,
+        "overhead_bytes": 786000000
       },
       "quality": {
         "rank": 20,
@@ -164,9 +162,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 32768,
-        "overhead_bytes": 1300000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 36864,
+        "overhead_bytes": 1166000000
       },
       "quality": {
         "rank": 30,
@@ -258,9 +255,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 32768,
-        "overhead_bytes": 1400000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 36864,
+        "overhead_bytes": 1266000000
       },
       "quality": {
         "rank": 40,
@@ -351,9 +347,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 262144,
-        "kv_bytes_per_token": 65536,
-        "overhead_bytes": 2000000000,
-        "active_fraction": 1.0
+        "kv_bytes_per_token": 69632,
+        "overhead_bytes": 1866000000
       },
       "quality": {
         "rank": 60,
@@ -444,9 +439,8 @@
       "sizing": {
         "kind": "language",
         "max_context_tokens": 1048576,
-        "kv_bytes_per_token": 20480,
-        "overhead_bytes": 2200000000,
-        "active_fraction": 0.058
+        "kv_bytes_per_token": 24576,
+        "overhead_bytes": 1466000000
       },
       "quality": {
         "rank": 70,
@@ -455,6 +449,84 @@
       "added": "2026-12-22",
       "review_by": "2027-03-22",
       "variants": [
+        {
+          "id": "iq3_xxs",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+              "bytes": 17214963808,
+              "sha256": "baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30"
+            },
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+              "bytes": 11520258240,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "mmproj-F16.gguf",
+              "bytes": 899283200,
+              "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+            }
+          ],
+          "parts": {
+            "on_drive_bytes": 11520258048,
+            "unused_bytes": 486792192,
+            "embedding_bytes": 286064640,
+            "expert_bytes": 14176747520,
+            "expert_layers": 40,
+            "smallest_expert_layer_bytes": 320864256,
+            "experts": 256,
+            "experts_used": 8
+          }
+        },
+        {
+          "id": "iq4_xs",
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+              "bytes": 20516282464,
+              "sha256": "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832"
+            },
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+              "bytes": 11520258240,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+              "path": "mmproj-F16.gguf",
+              "bytes": 899283200,
+              "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+            }
+          ],
+          "parts": {
+            "on_drive_bytes": 11520258048,
+            "unused_bytes": 593886208,
+            "embedding_bytes": 349634560,
+            "expert_bytes": 17448304640,
+            "expert_layers": 40,
+            "smallest_expert_layer_bytes": 436207616,
+            "experts": 256,
+            "experts_used": 8
+          }
+        },
         {
           "id": "q4_k_m",
           "files": [
@@ -482,7 +554,17 @@
               "bytes": 899283200,
               "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
             }
-          ]
+          ],
+          "parts": {
+            "on_drive_bytes": 11520258048,
+            "unused_bytes": 593886208,
+            "embedding_bytes": 349634560,
+            "expert_bytes": 20149436416,
+            "expert_layers": 40,
+            "smallest_expert_layer_bytes": 469762048,
+            "experts": 256,
+            "experts_used": 8
+          }
         },
         {
           "id": "q6_k",
@@ -511,7 +593,17 @@
               "bytes": 899283200,
               "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
             }
-          ]
+          ],
+          "parts": {
+            "on_drive_bytes": 21760487424,
+            "unused_bytes": 915168256,
+            "embedding_bytes": 417177600,
+            "expert_bytes": 25283264512,
+            "expert_layers": 40,
+            "smallest_expert_layer_bytes": 589299712,
+            "experts": 256,
+            "experts_used": 8
+          }
         },
         {
           "id": "q8_0",
@@ -540,7 +632,17 @@
               "bytes": 899283200,
               "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
             }
-          ]
+          ],
+          "parts": {
+            "on_drive_bytes": 21760487424,
+            "unused_bytes": 915168256,
+            "embedding_bytes": 540344320,
+            "expert_bytes": 34225520640,
+            "expert_layers": 40,
+            "smallest_expert_layer_bytes": 855638016,
+            "experts": 256,
+            "experts_used": 8
+          }
         }
       ]
     },
@@ -562,8 +664,7 @@
         "kind": "language",
         "max_context_tokens": 1048576,
         "kv_bytes_per_token": 720896,
-        "overhead_bytes": 6000000000,
-        "active_fraction": 0.056
+        "overhead_bytes": 6000000000
       },
       "quality": {
         "rank": 90,
@@ -631,7 +732,17 @@
               "bytes": 1128047296,
               "sha256": "922b809664d6a89cc1e40bfeaa63618000edc6651baf4082ce0718a784adf947"
             }
-          ]
+          ],
+          "parts": {
+            "on_drive_bytes": 0,
+            "unused_bytes": 4579160192,
+            "embedding_bytes": 674037760,
+            "expert_bytes": 185478414336,
+            "expert_layers": 42,
+            "smallest_expert_layer_bytes": 4378853376,
+            "experts": 288,
+            "experts_used": 8
+          }
         },
         {
           "id": "q6_k_xl",
@@ -700,7 +811,17 @@
               "bytes": 1128047296,
               "sha256": "922b809664d6a89cc1e40bfeaa63618000edc6651baf4082ce0718a784adf947"
             }
-          ]
+          ],
+          "parts": {
+            "on_drive_bytes": 0,
+            "unused_bytes": 6730838144,
+            "embedding_bytes": 674037760,
+            "expert_bytes": 275452526592,
+            "expert_layers": 42,
+            "smallest_expert_layer_bytes": 6530531328,
+            "experts": 288,
+            "experts_used": 8
+          }
         }
       ]
     },

@@ -233,7 +233,7 @@ fn start(
     title: Option<&str>,
 ) -> Result<Option<Started>, String> {
     let found = backbone_probe::detect(store.dir());
-    let choice = run::choose(catalog, &found.profile, &found.live, ability, |v| store.has(v), Some(name))?;
+    let choice = run::choose(catalog, &found.profile, &found.live, ability, |_, v| store.has(v), Some(name))?;
     if way == Way::Vulkan && !two_engines(&found.profile, &choice.pick) {
         return Ok(None);
     }
@@ -284,7 +284,7 @@ fn start(
 
 fn ask(server: &mut llama::Server, message: Value, limit: u32) -> Result<(String, String), String> {
     let start = Instant::now();
-    let r = server.chat(&[message], limit, &mut |_| {})?;
+    let r = server.chat(&[message], Some(limit), &mut |_| {})?;
     let line = format!(
         "{} tokens at {:.1} per second, {:.1} s to read the question, {:.1} s in all",
         r.tokens,
@@ -353,8 +353,14 @@ fn image_step(
     let mut first: Option<Vec<u8>> = None;
     for number in 1..=2 {
         let found = backbone_probe::detect(store.dir());
-        let choice =
-            run::choose(catalog, &found.profile, &found.live, Ability::Image, |v| store.has(v), Some(name))?;
+        let choice = run::choose(
+            catalog,
+            &found.profile,
+            &found.live,
+            Ability::Image,
+            |_, v| store.has(v),
+            Some(name),
+        )?;
         if way == Way::Vulkan && !two_engines(&found.profile, &choice.pick) {
             return Ok(None);
         }

@@ -140,7 +140,33 @@ impl Release {
         let program = self
             .installed(engines)
             .ok_or_else(|| format!("{} holds no {}", self.archives[0].0, self.program))?;
-        self.can_start(program)
+        let program = self.can_start(program)?;
+        self.remove_older(engines);
+        Ok(program)
+    }
+
+    /// Removes earlier versions, which take up to 1.4 GiB each. One that is in use stays until the next
+    /// installation, because its folder cannot be renamed on Windows.
+    fn remove_older(&self, engines: &Path) {
+        let current = [
+            &crate::llama::RELEASE,
+            &crate::llama::CUDA13,
+            &crate::llama::CUDA12,
+            &crate::diffusion::RELEASE,
+            &crate::diffusion::CUDA12,
+            self,
+        ]
+        .map(|r| r.folder(engines));
+        let start = format!("{}-", self.name);
+        for entry in fs::read_dir(engines).into_iter().flatten().flatten() {
+            let (path, name) = (entry.path(), entry.file_name());
+            if path.is_dir() && name.to_string_lossy().starts_with(&start) && !current.contains(&path) {
+                let aside = engines.join(format!("{UNPACKING}old-{}", std::process::id()));
+                if fs::rename(&path, &aside).is_ok() {
+                    let _ = fs::remove_dir_all(&aside);
+                }
+            }
+        }
     }
 
     /// Unpacks beside the final place and renames, so a half-unpacked engine is never used.
@@ -329,6 +355,24 @@ fn find(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use crate::{diffusion, llama};
+
+    #[test]
+    fn older_versions_go_and_everything_else_stays() {
+        let engines = std::env::temp_dir().join(format!("backbone-older-{}", std::process::id()));
+        let own = llama::RELEASE.folder(&engines);
+        let cuda = llama::CUDA13.folder(&engines);
+        let pictures = diffusion::RELEASE.folder(&engines);
+        let old = engines.join(format!("{}-b1", llama::RELEASE.name));
+        let others = [engines.join("something-else"), engines.join("sha256")];
+        for folder in [&own, &cuda, &pictures, &old, &others[0], &others[1]] {
+            fs::create_dir_all(folder).unwrap();
+            fs::write(folder.join("file"), "x").unwrap();
+        }
+        llama::RELEASE.remove_older(&engines);
+        assert!(!old.exists());
+        assert_eq!(fs::read_dir(&engines).unwrap().count(), 5);
+        fs::remove_dir_all(&engines).unwrap();
+    }
 
     #[test]
     fn an_old_macos_is_told_what_it_misses() {

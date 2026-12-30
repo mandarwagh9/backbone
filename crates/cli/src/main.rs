@@ -15,6 +15,7 @@ mod recommend;
 mod run;
 mod serve;
 mod start;
+mod trust;
 mod tune;
 mod window;
 
@@ -87,6 +88,9 @@ struct PlanArgs {
     /// Only suggest models that can stay loaded at the same time
     #[arg(long)]
     keep_both_loaded: bool,
+    /// Tokens of text that the language model has to hold, for example 65536
+    #[arg(long, value_name = "TOKENS", value_parser = models::context_range())]
+    context: Option<u32>,
     /// Print the plan as JSON
     #[arg(long)]
     json: bool,
@@ -208,18 +212,22 @@ fn measured(catalog: &Catalog, profile: &Profile, pick: &Pick) -> Option<Measure
         return images::measured(catalog, profile, pick);
     }
     let engine = engine::on(profile, pick.ability, &pick.placement);
-    tune::record(profile, &pick.placement, &pick.model_id, &pick.variant_id, engine)
-        .map(|r| tune::measurement(&r, engine))
+    tune::record(profile, &pick.placement, pick, engine).map(|r| tune::measurement(&r, engine))
 }
 
 fn show_plan(args: PlanArgs) -> Result<(), String> {
     let catalog = catalog();
+    models::set_context(args.context);
     let (best, now, profile) = match &args.profile {
         Some(file) => {
             let text =
                 files::read_text(file).map_err(|e| format!("could not read {}: {e}", file.display()))?;
             let profile = Profile::from_json(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-            let options = Options { keep_both_loaded: args.keep_both_loaded, ..Default::default() };
+            let options = Options {
+                keep_both_loaded: args.keep_both_loaded,
+                context: args.context,
+                ..Default::default()
+            };
             let mut best = plan(&profile, &catalog, &options);
             run::mark_blocked(&mut best, &profile.os);
             (best, None, profile)

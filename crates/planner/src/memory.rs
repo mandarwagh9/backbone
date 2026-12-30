@@ -15,6 +15,9 @@ const SHARED_GPU_COST: u64 = 768 << 20;
 /// Left free when starting a model in the memory that is available now. The browser with Backbone's
 /// page took about 0.5 GiB more while it was used.
 const LIVE_SLACK: u64 = 768 << 20;
+/// RAM that the engine takes for itself while experts are in RAM. Estimated from runs that others
+/// published (`research` in the project's notes), not measured.
+const SPLIT_RAM_COST: u64 = 768 << 20;
 /// Layers are whole, so a model split over several cards cannot fill each one exactly.
 const SPLIT_EFFICIENCY: f64 = 0.95;
 
@@ -60,6 +63,9 @@ pub struct Pool {
     borrowed: u64,
     /// Bytes of weights per second, for a pool that is not `fast`.
     pub throughput: f64,
+    /// In memory that other programs use too, half of it. A model that reads a table from the drive is
+    /// only recommended up to here: the rest keeps the table at hand, and a computer in use has it free.
+    pub comfortable: u64,
     pub explanation: String,
 }
 
@@ -93,6 +99,7 @@ pub fn pools(p: &Profile) -> Vec<Pool> {
             set_aside: 0,
             borrowed: 0,
             throughput: SHARED_MEMORY_THROUGHPUT,
+            comfortable: u64::MAX,
             explanation: String::new(),
         };
         let total = gib(pool.total());
@@ -118,6 +125,7 @@ pub fn pools(p: &Profile) -> Vec<Pool> {
                 Vendor::Apple => apple_throughput(&d.name),
                 _ => SHARED_MEMORY_THROUGHPUT,
             },
+            comfortable: p.ram.total_bytes.saturating_add(set_aside) / 2,
             explanation: format!(
                 "{} of the {} that the GPU shares with the system, with room kept for the driver and other programs",
                 gib(bytes),
@@ -135,6 +143,7 @@ pub fn pools(p: &Profile) -> Vec<Pool> {
         set_aside: 0,
         borrowed: 0,
         throughput: SHARED_MEMORY_THROUGHPUT,
+        comfortable: p.ram.total_bytes / 2,
         explanation: format!("{} of RAM, with room kept for other programs", gib(bytes)),
     });
     out
@@ -180,6 +189,15 @@ impl Pool {
     /// Fewest cards that hold `bytes`. One card is faster than two when the model fits.
     pub fn cards_for(&self, bytes: u64) -> usize {
         (1..=self.devices.len()).find(|n| bytes <= self.capacity_of(*n)).unwrap_or(self.devices.len())
+    }
+
+    /// Room on the largest card.
+    pub fn largest_card(&self) -> u64 {
+        self.devices.first().map_or(0, |d| d.1)
+    }
+
+    pub fn one_card(&self) -> Placement {
+        self.placement_for(0)
     }
 
     fn makes_pictures(&self, id: &str) -> bool {
@@ -248,12 +266,38 @@ impl Pool {
 /// Weights, vision projector, key-value cache and working buffers.
 pub fn language_bytes(m: &Model, v: &Variant, context: u32) -> u64 {
     let Sizing::Language { kv_bytes_per_token, overhead_bytes, .. } = m.sizing else { return u64::MAX };
-    v.total_bytes() + kv_bytes_per_token * context as u64 + overhead_bytes
+    v.loaded_bytes() + kv_bytes_per_token * context as u64 + overhead_bytes
 }
 
-/// The part of a variant that is read while generating text.
-pub fn weight_bytes(v: &Variant) -> u64 {
-    v.files.iter().filter(|f| f.role == FileRole::Weights).map(|f| f.bytes).sum()
+/// A mixture-of-experts model on one graphics card, with the experts of some layers in RAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Split {
+    pub layers_in_ram: u32,
+    pub card_bytes: u64,
+    pub ram_bytes: u64,
+    /// Bytes of experts that are read from RAM for each token.
+    pub read_from_ram: u64,
+}
+
+/// The split with the fewest layers in RAM that leaves at most `card` bytes on the card. `None` for
+/// models without experts, and when even the rest is too large. The engine takes the first layers. They
+/// can be smaller than the others, so what leaves the card counts low and what arrives in RAM high.
+pub fn split(m: &Model, v: &Variant, context: u32, card: u64) -> Option<Split> {
+    let p = v.parts.as_ref()?;
+    let whole = language_bytes(m, v, context).saturating_sub(p.embedding_bytes);
+    let gone = |layers: u32| match layers == p.expert_layers {
+        true => p.expert_bytes,
+        false => p.smallest_expert_layer_bytes * u64::from(layers),
+    };
+    let layers = (1..=p.expert_layers).find(|n| whole.saturating_sub(gone(*n)) <= card)?;
+    let in_ram = p.expert_bytes - gone(p.expert_layers - layers).min(p.expert_bytes);
+    let in_ram = if layers == p.expert_layers { p.expert_bytes } else { in_ram };
+    Some(Split {
+        layers_in_ram: layers,
+        card_bytes: whole - gone(layers),
+        ram_bytes: in_ram + p.embedding_bytes + SPLIT_RAM_COST,
+        read_from_ram: p.used(in_ram),
+    })
 }
 
 fn gib(bytes: u64) -> String {

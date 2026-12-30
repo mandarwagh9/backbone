@@ -179,6 +179,7 @@ export function bodyOf(c) {
   const body = {};
   if (c.model) body.model = c.model;
   for (const name of NUMBERS) if (c.settings[name] !== undefined) body[name] = c.settings[name];
+  if (c.settings.think) body.reasoning_effort = "medium";
   return body;
 }
 
@@ -186,6 +187,7 @@ export function bodyOf(c) {
 export function differences({ settings: s }) {
   const out = [];
   if (s.instructions !== undefined) out.push(s.instructions.trim() ? "own instructions" : "no instructions");
+  if (s.think) out.push("thinks first");
   if (s.temperature !== undefined) out.push(`temperature ${s.temperature}`);
   if (s.top_p !== undefined) out.push(`top p ${s.top_p}`);
   if (s.max_tokens !== undefined) out.push(`at most ${count(s.max_tokens)} tokens`);

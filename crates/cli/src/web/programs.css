@@ -100,6 +100,10 @@
 #view-programs .refusals strong { grid-area: 1 / 2; }
 #view-programs .refusals span:not(.numbers) { grid-area: 2 / 2; }
 #view-programs .refusals button { grid-area: 1 / 3; }
+#view-programs .setups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: calc(6 * var(--s)) calc(8 * var(--s)); }
+#view-programs .setups > div { min-width: 0; }
+#view-programs .setups h4 { margin: 0; }
+#view-programs .setups pre { margin: calc(2 * var(--s)) 0; overflow-x: auto; }
 #view-programs .limits { margin-top: calc(6 * var(--s)); }
 #view-programs caption { padding-bottom: calc(2 * var(--s)); font-weight: 700; text-align: left; }
 #view-programs .limits td { padding: var(--s) calc(6 * var(--s)) var(--s) 0; border: 0; }

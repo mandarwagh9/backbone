@@ -30,6 +30,9 @@
 #view-chat .file[open] summary::after { content: "Hide" / ""; }
 #view-chat .file summary .quiet { margin-left: calc(2 * var(--s)); }
 #view-chat .file pre { max-height: 24rem; margin-bottom: 0; padding: 0; overflow: auto; }
+#view-chat .thoughts { margin-bottom: calc(4 * var(--s)); }
+#view-chat .thoughts summary .quiet { margin-left: 0; }
+#view-chat .thoughts pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--small); }
 #view-chat .editor textarea { min-height: 5rem; resize: none; overflow: hidden; }
 
 #view-chat .wait { margin: 0; }
@@ -87,6 +90,9 @@
 
 /* The dialog stands outside of the section. */
 .chat-settings label { margin-top: calc(4 * var(--s)); }
+.chat-settings .tick { display: flex; align-items: center; gap: calc(2 * var(--s)); min-height: 2.5rem; cursor: pointer; }
+.chat-settings .tick input { width: 1.125rem; height: 1.125rem; margin: 0; }
+.chat-settings .tick + p { margin: 0; }
 .chat-settings .numbers-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 calc(4 * var(--s)); }
 .chat-settings .numbers-row p { margin: var(--s) 0 0; }
 .chat-settings .actions { margin-top: calc(5 * var(--s)); }

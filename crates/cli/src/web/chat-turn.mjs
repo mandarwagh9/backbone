@@ -108,15 +108,23 @@ function answer(c, m, act) {
   const name = h("h3", { class: "unseen" }, "Answer");
   const prose = markdown();
   const wait = h("p", { class: "quiet wait" });
+  const words = h("pre", { tabIndex: 0, role: "region", "aria-label": "Thoughts", dir: "auto" });
+  const thoughts = h("details", { class: "file thoughts", hidden: true, on: { toggle: () => think() } }, h("summary", {}, h("span", { class: "quiet" }, "What it thought first")), words);
   const note = h("div", { class: "note" });
   const actions = h("div", { class: "side" });
   const facts = h("p", { class: "facts quiet numbers" });
-  const element = h("li", { class: "turn answer", data: { id: m.id } }, name, h("div", { class: "body" }, prose.element, wait, note), actions, facts);
+  const element = h("li", { class: "turn answer", data: { id: m.id } }, name, h("div", { class: "body" }, thoughts, prose.element, wait, note), actions, facts);
   let shown = null;
   let last = 0;
 
+  function think() {
+    thoughts.hidden = !m.thoughts;
+    if (thoughts.open && words.textContent !== m.thoughts) words.textContent = m.thoughts ?? "";
+  }
+
   /** Called for every frame in which the text grows, and every second while waiting. */
   function tick() {
+    think();
     const run = runOf(c)?.m === m ? runOf(c) : null;
     if (shown !== `${m.text}${run ? "+" : ""}`) {
       shown = `${m.text}${run ? "+" : ""}`;

@@ -50,6 +50,9 @@ test("the recommended cell is where the plan put it", () => {
 
 test("words say what is measured, estimated and unknown", () => {
   assert.equal(f.speedWords(by("a:q4_k_m")), "about 10 tokens per second, an estimate");
+  assert.equal(f.speedWords({ estimate_tokens_per_second: 7.6 }), "about 7 tokens per second, an estimate");
+  assert.equal(f.shares({ memory_bytes: 11 * GIB, ram_bytes: 15.5 * GIB }), "11.0 GiB on the graphics card and 15.5 GiB of RAM");
+  assert.equal(f.shares({ memory_bytes: 18.5 * GIB, ram_bytes: 0 }), "18.5 GiB of memory");
   assert.equal(f.speedWords({ measured: { value: 11.8, unit: "tokens_per_second" } }), "11.8 tokens per second, measured here");
   assert.equal(f.speedWords({ measured: { value: 196.4, unit: "seconds_per_image" } }), "196 seconds for a picture, measured here");
   assert.equal(f.speedWords({ measured: null, estimate_tokens_per_second: null }), "speed unknown");

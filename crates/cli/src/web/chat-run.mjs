@@ -220,6 +220,10 @@ export function answer(c, m, undo) {
   const messages = tree.messagesFor(c, usual.instructions, goesOn ? m : c.messages.find((x) => x.id === m.parent));
   const before = m.made;
   m.made = {};
+  const body = tree.bodyOf(c);
+  // It has thought already, and the engine lets no model think in the middle of an answer.
+  if (goesOn) delete body.reasoning_effort;
+  else delete m.thoughts;
   return start(c, {
     m, messages, undo: goesOn ? () => (m.made = before) : undo,
     ability: tree.needs(tree.read(c)), text: m.text,
@@ -228,7 +232,7 @@ export function answer(c, m, undo) {
       if (before) made.tokens += before.tokens ?? 0;
       m.made = made;
     },
-  }, tree.bodyOf(c));
+  }, body);
 }
 
 /** Lets the model write a summary of `old` into the new conversation `c`. */
@@ -246,7 +250,7 @@ const words = (parts) => parts.map((p) => p.text ?? "").join("");
 
 function start(c, work, body) {
   const run = {
-    ...work, c, stop: new AbortController(), began: performance.now(), first: null, pieces: 0, model: null,
+    ...work, c, stop: new AbortController(), began: performance.now(), first: null, pieces: 0, thoughts: 0, model: null,
     tokens: work.messages.reduce((sum, { content }) => sum + tree.guess(typeof content === "string" ? content : words(content)), 0),
   };
   runs.set(c.id, run);
@@ -270,6 +274,11 @@ async function go(run, body) {
       hear(c, "text");
     }, {
       body,
+      onThought(piece) {
+        run.thoughts += 1;
+        if (run.m) run.m.thoughts = (run.m.thoughts ?? "") + piece;
+        hear(c, "text");
+      },
       onEvent(event) {
         run.model = event.model ?? run.model;
         timings = event.timings ?? timings;
@@ -286,7 +295,8 @@ async function go(run, body) {
   if (!held.has(c.id)) return;
   c.changed = Date.now();
   if (!more.trim()) {
-    run.undo(stopped ? "" : problem || "The model gave no answer. Try again.", type);
+    const none = run.thoughts ? "The model thought and gave no answer. Try again, or allow a longer answer." : "The model gave no answer. Try again.";
+    run.undo(stopped ? "" : problem || none, type);
   } else {
     const seconds = run.first === null ? 0 : (now - run.first) / 1000;
     run.end({
@@ -295,7 +305,8 @@ async function go(run, body) {
       tokens: timings?.predicted_n ?? run.pieces,
       speed: timings?.predicted_per_second ?? (seconds > 0.5 ? run.pieces / seconds : null),
       first: (run.first - run.began) / 1000,
-      context: timings ? timings.cache_n + timings.prompt_n + timings.predicted_n : run.tokens + run.pieces,
+      // Its thoughts are not sent again with the next question.
+      context: timings ? timings.cache_n + timings.prompt_n + timings.predicted_n - run.thoughts : run.tokens + run.pieces,
       limit: state.status?.loaded === run.model ? state.status.context_tokens : null,
       guessed: !timings,
       from: c.from ?? null,

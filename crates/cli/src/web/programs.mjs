@@ -3,7 +3,7 @@
 import { announce, command, copy, fill, go, h, logic, on, route, state, variant } from "/core.mjs";
 import { bench } from "./programs-bench.mjs";
 import { KEY, LANGUAGES } from "./programs-snippets.mjs";
-import { COMMANDS, KINDS, LIMITS, REFUSALS } from "./programs-tasks.mjs";
+import { COMMANDS, KINDS, LIMITS, REFUSALS, agents } from "./programs-tasks.mjs";
 
 export const title = "For programs";
 
@@ -86,10 +86,10 @@ function heading(id, text) {
 
 export function mount(root) {
   workbench = bench();
-  const [models, keys, live] = [h("div"), h("div"), h("dl", { class: "live" })];
+  const [models, keys, live, setups] = [h("div"), h("div"), h("dl", { class: "live" }), h("div", { class: "setups" })];
   root.append(
     h("h2", { tabIndex: -1 }, title),
-    h("p", { class: "lead" }, "Any program that can use OpenAI's API can use the models on this computer. It asks for three things."),
+    h("p", { class: "lead" }, "Any program that can use OpenAI's API or Anthropic's can use the models on this computer. It asks for three things."),
     h("div", { class: "base" },
       h("h3", {}, "Base URL"),
       h("p", {}, h("span", {}, address), h("button", { type: "button", on: { click: (e) => copy(address, e.currentTarget) } }, "Copy")),
@@ -99,6 +99,9 @@ export function mount(root) {
       h("div", {}, h("h3", {}, "API key"), keys)),
     heading("request", "Try a request"),
     workbench.element,
+    heading("agents", "Coding agents"),
+    h("p", {}, "Agents such as Claude Code and Codex send long instructions before your question: Claude Code began with 14,370 tokens in a test. Start Backbone with room for them: ", h("code", {}, words("backbone start --context 65536")), ". A model of 4 billion parameters fixes small things. For more, use the largest one that fits."),
+    setups,
     heading("order", "What happens to a request"),
     h("div", { class: "both" },
       h("ul", { class: "rules" },
@@ -127,6 +130,11 @@ export function mount(root) {
   const draw = () => {
     fill(models, [state.models, Boolean(state.fit), answers, state.status?.loaded, state.asked], names);
     fill(keys, logic.hasKey(), key);
+    fill(setups, logic.hasKey(), () => agents(location.origin, logic.hasKey()).map((a) => h("div", {},
+      h("h4", {}, a.name),
+      h("p", { class: "quiet" }, "Save this as ", h("code", {}, a.file), ", and start ", h("code", {}, words(a.then)), "."),
+      h("pre", { tabIndex: 0, role: "region", "aria-label": `Settings for ${a.name}` }, a.text),
+      copier(a.text, `the settings for ${a.name}`))));
     fill(live, now(), () => now().map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))));
   };
   for (const kind of ["status", "models", "fit", "locked"]) on(kind, draw);
@@ -153,6 +161,7 @@ export function mount(root) {
   command({ name: "Copy the address for programs", run: () => copy(address) });
   command({ name: "Try a request to the API", run: open("request") });
   command({ name: "Names of models for programs", run: open("models") });
+  command({ name: "Settings for coding agents", run: open("agents") });
   command({ name: "What Backbone refuses", run: open("refusals") });
   command({ name: "Commands for the terminal", run: open("commands") });
   for (const l of LANGUAGES) command({ name: `Copy the request as ${l.name}`, view: "programs", run: () => workbench.copy(l.id) });

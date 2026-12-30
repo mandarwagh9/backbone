@@ -1,7 +1,8 @@
 budget    110.25 GiB: 110.2 GiB of the 127.4 GiB that the GPU shares with the system, with room kept for the driver and other programs
-loaded    Together, 67.56 GiB to download
-text      qwen4-35b-a3b q6_k on gpu0, 50.96 GiB, context 32768
-          passed over qwen4-35b-a3b q8_0: would write only about 7 tokens per second (estimate)
-vision    qwen4-35b-a3b q6_k on gpu0, 50.96 GiB, context 32768
+loaded    Together, 52.88 GiB to download
+text      qwen4-35b-a3b q4_k_m on gpu0, 26.69 GiB, context 131072
+          passed over qwen4-35b-a3b q6_k: would write only about 7 tokens per second (estimate)
+vision    qwen4-35b-a3b q4_k_m on gpu0, 26.69 GiB, context 131072
 image     z-image-turbo bf16 on gpu0, 21.14 GiB
-note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q6_k), Z-Image-Turbo (bf16).
+note      Qwen4 35B A3B reads a table of 10.7 GiB from the drive while it writes, so its files belong on an SSD.
+note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q4_k_m), Z-Image-Turbo (bf16).

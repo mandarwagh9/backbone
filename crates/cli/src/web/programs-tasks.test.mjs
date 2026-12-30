@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { COMMANDS, LIMITS, REFUSALS, TASKS } from "./programs-tasks.mjs";
+import { COMMANDS, LIMITS, REFUSALS, TASKS, agents } from "./programs-tasks.mjs";
 
 const source = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 
@@ -14,12 +14,13 @@ test("the limits are those of the program", () => {
     number(incoming, /MOST_VALUES: usize = ([\d_]+)/).toLocaleString("en"),
     `${number(incoming, /MOST_PIXELS: u64 = ([\d_]+)/) / 1e6} million pixels`,
     `${number(serve, /MAX_DESCRIPTION: usize = ([\d_]+)/).toLocaleString("en")} characters`,
-    `${number(serve, /MAX_TOKENS: u32 = ([\d_]+)/).toLocaleString("en")} tokens`,
   ];
   assert.deepEqual(LIMITS.map((l) => l.most), have);
-  for (const words of ["Each model has its own best size", "Backbone makes one image per request", "does not fetch pictures from links", "Backbone does not answer other web pages"]) {
+  for (const words of ["Each model has its own best size", "Backbone makes one image per request", "Backbone does not answer other web pages"]) {
     assert.ok(serve.includes(words), words);
   }
+  const forms = source("serve/forms.rs");
+  for (const words of ["does not fetch pictures from links", "This one has type", "/v1/messages", "/v1/responses"]) assert.ok(forms.includes(words), words);
   assert.ok(REFUSALS.every((r) => r.status >= 400));
 });
 
@@ -38,6 +39,16 @@ test("the commands and their options exist", () => {
   assert.match(serve, /default_value_t = 4[^\n]*range\(1\.\.=64\)\)\]\n\s*parallel/);
   assert.match(source("incoming.rs"), /SHORTEST_KEY: usize = 16;/);
   assert.match(source("incoming.rs"), /KEY_VARIABLE: &str = "BACKBONE_API_KEY"/);
+});
+
+test("coding agents get the address and the names", () => {
+  const [claude, codex] = agents("http://127.0.0.1:8642", false);
+  const { env } = JSON.parse(claude.text);
+  assert.equal(env.ANTHROPIC_BASE_URL, "http://127.0.0.1:8642");
+  assert.ok(Object.entries(env).filter(([k]) => k.endsWith("MODEL")).every(([, v]) => v === "text"));
+  assert.match(codex.text, /^base_url = "http:\/\/127\.0\.0\.1:8642\/v1"$/m);
+  assert.doesNotMatch(codex.text, /env_key/);
+  assert.match(agents("http://x", true)[1].text, /env_key = "BACKBONE_API_KEY"/);
 });
 
 test("the examples have a model that is a kind, and differ in their names", () => {

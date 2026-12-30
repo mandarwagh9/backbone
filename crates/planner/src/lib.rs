@@ -12,7 +12,7 @@ mod pace;
 mod table;
 
 pub use api::{Api, NEVER_ON_NVIDIA, api, nvidia_notes, reaches};
-pub use memory::{Pool, language_bytes, pools, usable};
+pub use memory::{Pool, Split, language_bytes, pools, split, usable};
 pub use pace::{Pace, pace};
 pub use table::{Column, LENGTHS, what_fits};
 
@@ -24,6 +24,9 @@ const SPEED_FLOOR: f64 = 8.0;
 
 /// Context sizes to offer, best first. The last one is the least a chat can live with.
 const CONTEXTS: [u32; 4] = [32_768, 16_384, 8_192, 4_096];
+/// Longer ones, best first. For graphics cards with memory of their own, which would lie idle otherwise.
+/// In shared memory other programs need the room, so there the model may take a quarter of it at most.
+const LONG_CONTEXTS: [u32; 2] = [131_072, 65_536];
 /// A model is only chosen when this much context fits beside it.
 const WANTED_CONTEXT: u32 = 8_192;
 /// A more precise file of the same model is only worth it when a long context still fits.
@@ -46,6 +49,11 @@ pub struct Options {
     pub missing_bytes: BTreeMap<String, u64>,
     /// Allow language models that are expected to write slowly.
     pub any_speed: bool,
+    /// Allow a model with a table on the drive to fill more than half of the RAM.
+    pub any_share: bool,
+    /// Tokens of text that a language model has to hold, not more and not fewer. `None` leaves the
+    /// length to the planner.
+    pub context: Option<u32>,
 }
 
 impl Options {
@@ -77,7 +85,10 @@ impl Choice<'_> {
 }
 
 enum Rejection {
+    /// The model cannot read that much text. This is the most.
+    Context(u32),
     Memory(u64),
+    Share(u64),
     Speed(f64),
     Disk,
     CpuTooSlow,
@@ -119,7 +130,8 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
     let text_fits = best.is_some();
     let best = best.unwrap_or_else(|| {
         notes.push(too_little("language"));
-        smallest(&language, |m, v| language_bytes(m, v, CONTEXTS[3]), Some(CONTEXTS[3]))
+        let context = options.context.unwrap_or(CONTEXTS[3]);
+        smallest(&language, |m, v| language_bytes(m, v, context), Some(context))
     });
 
     // The language model may have to shrink when both models must stay loaded.
@@ -155,7 +167,7 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
 
     // Spend what is left on a longer context.
     let shares_memory = spot.residency == Residency::Together && !spot.apart;
-    let text = longer_context(text, if shares_memory { picture.bytes } else { 0 }, pool);
+    let text = longer_context(text, if shares_memory { picture.bytes } else { 0 }, pool, options);
     let disk_left = disk.saturating_sub(options.missing(text.model, text.variant));
 
     if spot.residency == Residency::TakeTurns {
@@ -195,6 +207,20 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         }
         Placement::Cpu => false,
     };
+    let offer = match options.image_alone {
+        true => None,
+        false => offer(pools, pool, &text, text_fits, &language, language_disk, options),
+    };
+    let offered = offer.iter().filter_map(|p| catalog.model(&p.model_id)?.variant(&p.variant_id));
+    let mut tables = [text.variant].into_iter().chain(offered).filter_map(|v| Some((v, v.parts.as_ref()?)));
+    if let Some((v, p)) = tables.find(|(_, p)| p.on_drive_bytes > 0) {
+        let mut models = language.iter().filter(|(_, x)| std::ptr::eq(*x, v));
+        let name = models.next().map_or("A model", |(m, _)| &m.name);
+        notes.push(format!(
+            "{name} reads a table of {} from the drive while it writes, so its files belong on an SSD.",
+            gib(p.on_drive_bytes)
+        ));
+    }
     let untested: Vec<String> = [&text, &picture]
         .iter()
         .filter(|c| c.variant.load_tested.is_none())
@@ -214,6 +240,8 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         placement: pool.placement_for(text.bytes),
         fits: text_fits,
         memory_bytes: text.bytes,
+        expert_layers_in_ram: 0,
+        ram_bytes: 0,
         context_tokens: text.context,
         reason: match ability {
             Ability::Vision => format!("{} also reads images, so it needs no second model.", text.model.name),
@@ -233,6 +261,8 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         placement: image_place,
         fits: image_fits,
         memory_bytes: picture.bytes,
+        expert_layers_in_ram: 0,
+        ram_bytes: 0,
         context_tokens: None,
         reason: match (spot.apart, spot.residency) {
             (true, _) if spot.pool.devices.is_empty() => {
@@ -256,6 +286,7 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         download_bytes: options.missing(text.model, text.variant)
             + options.missing(picture.model, picture.variant),
         notes,
+        offer,
     }
 }
 
@@ -375,8 +406,12 @@ fn check_language<'a>(
     disk: u64,
     options: &Options,
 ) -> Result<Choice<'a>, Rejection> {
-    let bytes = language_bytes(m, v, WANTED_CONTEXT);
-    let is_upgrade = m.variants.first() != Some(v);
+    let context = options.context.unwrap_or(WANTED_CONTEXT);
+    if let Some(most) = most_context(m).filter(|most| *most < context) {
+        return Err(Rejection::Context(most));
+    }
+    let bytes = language_bytes(m, v, context);
+    let is_upgrade = m.variants.first() != Some(v) && options.context.is_none();
     let must_fit = if is_upgrade { language_bytes(m, v, CONTEXT_FOR_UPGRADE) } else { bytes };
     if must_fit > pool.total() {
         return Err(Rejection::Memory(must_fit));
@@ -384,29 +419,121 @@ fn check_language<'a>(
     if options.missing(m, v) > disk {
         return Err(Rejection::Disk);
     }
+    let reads_the_drive = v.parts.as_ref().is_some_and(|p| p.on_drive_bytes > 0);
+    if reads_the_drive && must_fit > pool.comfortable && !options.any_share {
+        return Err(Rejection::Share(must_fit));
+    }
     if !pool.fast && !options.any_speed {
-        let speed = speed_in(pool, m, v);
+        let speed = speed_in(pool, v);
         if too_slow(speed) {
             return Err(Rejection::Speed(speed));
         }
     }
-    Ok(Choice { model: m, variant: v, bytes, context: Some(WANTED_CONTEXT) })
+    Ok(Choice { model: m, variant: v, bytes, context: Some(context) })
+}
+
+fn most_context(m: &Model) -> Option<u32> {
+    match m.sizing {
+        Sizing::Language { max_context_tokens, .. } => Some(max_context_tokens),
+        Sizing::Diffusion { .. } => None,
+    }
 }
 
 /// A guess in tokens per second for a model outside a graphics card with its own memory.
-pub fn expected_speed(profile: &Profile, placement: &Placement, m: &Model, v: &Variant) -> f64 {
+pub fn expected_speed(profile: &Profile, placement: &Placement, v: &Variant) -> f64 {
     let on_cpu = *placement == Placement::Cpu;
     let pools = pools(profile);
-    pools.iter().find(|p| !p.fast && p.devices.is_empty() == on_cpu).map_or(0.0, |p| speed_in(p, m, v))
+    pools.iter().find(|p| !p.fast && p.devices.is_empty() == on_cpu).map_or(0.0, |p| speed_in(p, v))
 }
 
-fn too_slow(tokens_per_second: f64) -> bool {
+pub fn too_slow(tokens_per_second: f64) -> bool {
     tokens_per_second < SPEED_FLOOR
 }
 
-fn speed_in(pool: &Pool, m: &Model, v: &Variant) -> f64 {
-    let Sizing::Language { active_fraction, .. } = m.sizing else { return 0.0 };
-    pool.throughput / (memory::weight_bytes(v) as f64 * active_fraction)
+/// A speed that is too slow, as a whole number. 7.6 would look like the limit of 8 that it misses.
+pub fn whole(tokens_per_second: f64) -> f64 {
+    tokens_per_second.round().min(SPEED_FLOOR - 1.0)
+}
+
+fn speed_in(pool: &Pool, v: &Variant) -> f64 {
+    pool.throughput / v.read_per_token() as f64
+}
+
+/// A better model than the chosen one, or the chosen one in a faster place, in a way that nobody has
+/// tried: with a part of it in RAM beside a graphics card, or in most of the RAM.
+fn offer<'a>(
+    pools: &[Pool],
+    pool: &Pool,
+    text: &Choice,
+    fits: bool,
+    language: &[(&'a Model, &'a Variant)],
+    disk: u64,
+    options: &Options,
+) -> Option<Pick> {
+    let better = |m: &Model| !fits || m.quality.rank > text.model.quality.rank;
+    let ram = pools.last().expect("there is always a CPU pool");
+    let pick = |c: Choice, placement, split: Option<Split>| Pick {
+        ability: Ability::Text,
+        model_id: c.model.id.clone(),
+        variant_id: c.variant.id.clone(),
+        engine: c.model.engine,
+        placement,
+        fits: true,
+        memory_bytes: c.bytes,
+        expert_layers_in_ram: split.map_or(0, |s| s.layers_in_ram),
+        ram_bytes: split.map_or(0, |s| s.ram_bytes),
+        context_tokens: c.context,
+        reason: match (split, &c.variant.parts) {
+            (Some(s), Some(p)) => format!(
+                "A better model, with the experts of {} of its {} layers in RAM.",
+                s.layers_in_ram, p.expert_layers
+            ),
+            _ => "A better model, but it takes more than half of the RAM.".into(),
+        },
+        runner_up: None,
+        measured: None,
+        experimental: true,
+    };
+
+    // On one card. The engine empties the first layers, which are all on the first of several cards.
+    if let Some(card) = pools.iter().find(|p| p.fast) {
+        let most = if options.any_share { u64::MAX } else { ram.comfortable };
+        let room = (card.largest_card(), ram.total().min(most));
+        let here = |&(m, v): &(&'a Model, &'a Variant)| {
+            let faster = m.id == text.model.id && !pool.fast;
+            if !(better(m) || faster) || options.missing(m, v) > disk {
+                return None;
+            }
+            let is_upgrade = m.variants.first() != Some(v);
+            let shortest = if is_upgrade { CONTEXT_FOR_UPGRADE } else { WANTED_CONTEXT };
+            let usual = CONTEXTS.into_iter().filter(|n| *n >= shortest && options.context.is_none());
+            let split = options.context.into_iter().chain(usual).find_map(|n| {
+                if most_context(m).is_some_and(|most| most < n) {
+                    return None;
+                }
+                let split = split(m, v, n, room.0).filter(|s| s.ram_bytes <= room.1)?;
+                (options.any_speed || !too_slow(ram.throughput / split.read_from_ram as f64))
+                    .then_some((split, n))
+            });
+            split.map(|(split, n)| ((m.quality.rank, v.total_bytes()), m, v, split, n))
+        };
+        if let Some((_, model, variant, split, context)) =
+            language.iter().filter_map(here).max_by_key(|found| found.0)
+        {
+            let choice = Choice { model, variant, bytes: split.card_bytes, context: Some(context) };
+            return Some(pick(choice, card.one_card(), Some(split)));
+        }
+    }
+    // In most of the RAM. The smallest file of the model leaves the most for everything else.
+    let patient = Options { any_share: true, ..options.clone() };
+    pools.iter().filter(|p| !p.fast).find_map(|p| {
+        let smallest = language.iter().filter(|(m, v)| better(m) && m.variants.first() == Some(*v));
+        let best = smallest
+            .filter_map(|(m, v)| check_language(m, v, p, disk, &patient).ok())
+            .max_by_key(Choice::score)?;
+        let best = longer_context(best, 0, p, options);
+        Some(pick(best, p.placement_for(best.bytes), None))
+    })
 }
 
 /// All files of a model for pictures, and its working buffers.
@@ -443,16 +570,19 @@ fn smallest<'a>(
 ) -> Choice<'a> {
     let (model, variant) =
         *all.iter().min_by_key(|(_, v)| v.total_bytes()).expect("the catalog covers every ability");
+    let context = context.map(|n| n.min(most_context(model).unwrap_or(n)));
     Choice { model, variant, bytes: need(model, variant), context }
 }
 
 /// The longest context that still leaves `image` bytes free on one device.
-fn longer_context<'a>(c: Choice<'a>, image: u64, pool: &Pool) -> Choice<'a> {
-    let Sizing::Language { max_context_tokens, .. } = c.model.sizing else { return c };
-    CONTEXTS
+fn longer_context<'a>(c: Choice<'a>, image: u64, pool: &Pool, options: &Options) -> Choice<'a> {
+    let Some(most) = most_context(c.model).filter(|_| options.context.is_none()) else { return c };
+    LONG_CONTEXTS
         .into_iter()
-        .filter(|n| *n <= max_context_tokens && Some(*n) > c.context)
+        .chain(CONTEXTS)
+        .filter(|n| *n <= most && Some(*n) > c.context)
         .map(|n| Choice { bytes: language_bytes(c.model, c.variant, n), context: Some(n), ..c })
+        .filter(|n| n.context <= Some(CONTEXTS[0]) || pool.fast || n.bytes <= pool.comfortable / 2)
         .filter(|n| n.bytes <= pool.total() && pool.left_on_one_device(n.bytes) >= image)
         // A longer context must not push the model onto another card.
         .find(|n| pool.cards_for(n.bytes) == pool.cards_for(c.bytes))
@@ -470,8 +600,12 @@ fn runner_up<'a>(
         .filter(|(m, v)| (m.quality.rank, v.total_bytes()) > chosen.score())
         .min_by_key(|(m, v)| (m.quality.rank, v.total_bytes()))?;
     let why_not = match check(m, v) {
+        Err(Rejection::Context(most)) => format!("cannot hold more than {most} tokens of text"),
         Err(Rejection::Memory(need)) => format!("needs about {}", gib_up(need)),
-        Err(Rejection::Speed(s)) => format!("would write only about {s:.0} tokens per second (estimate)"),
+        Err(Rejection::Share(need)) => format!("needs about {}, more than half of the RAM", gib_up(need)),
+        Err(Rejection::Speed(s)) => {
+            format!("would write only about {:.0} tokens per second (estimate)", whole(s))
+        }
         Err(Rejection::Disk) => "does not fit on the drive".into(),
         Err(Rejection::CpuTooSlow) => "would take too long without a GPU".into(),
         Ok(_) => "would not leave room for the other model".into(),

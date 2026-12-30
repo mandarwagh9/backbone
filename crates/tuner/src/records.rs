@@ -57,8 +57,16 @@ impl ImageRecord {
 }
 
 /// Everything that makes an old result wrong when it changes. `place` is where the planner put the
-/// model: what was measured while the GPU was busy says nothing about the GPU.
-pub fn key(profile: &Profile, place: &Placement, engine: &str, model: &str, variant: &str) -> String {
+/// model: what was measured while the GPU was busy says nothing about the GPU. `layers_in_ram` is the part
+/// of a mixture-of-experts model that is not on the card.
+pub fn key(
+    profile: &Profile,
+    place: &Placement,
+    layers_in_ram: u32,
+    engine: &str,
+    model: &str,
+    variant: &str,
+) -> String {
     let place = match place {
         Placement::Cpu => "the CPU".into(),
         // By name, because equal cards are equally fast.
@@ -66,7 +74,9 @@ pub fn key(profile: &Profile, place: &Placement, engine: &str, model: &str, vari
             let names = devices.iter().map(|id| {
                 profile.devices.iter().find(|d| d.id == *id).map_or(id.as_str(), |d| d.name.as_str())
             });
-            names.collect::<Vec<_>>().join(" + ")
+            let names = names.collect::<Vec<_>>().join(" + ");
+            // As before for everything that is wholly on the card, so that old results stay valid.
+            if layers_in_ram == 0 { names } else { format!("{names} with {layers_in_ram} layers in RAM") }
         }
     };
     let mut parts =
@@ -113,21 +123,22 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("backbone-tuner-{}", std::process::id()));
         let file = dir.join("tuning.json");
         let record = Record {
-            setup: Setup { gpu: false, threads: Some(4) },
+            setup: Setup { threads: Some(4), ..Default::default() },
             sessions: vec![Session(vec![Sample { prompt_seconds: 0.5, tokens_per_second: 40.0 }])],
             tokens_per_second: 40.0,
             context_tokens: 8192,
             date: "2026-12-22".into(),
         };
         let gpu = Placement::Gpu { devices: vec!["gpu0".into()] };
-        let k = key(&profile, &gpu, "llama.cpp b1", "m", "v");
+        let k = key(&profile, &gpu, 0, "llama.cpp b1", "m", "v");
         let load = || Records::<Record>::load(&file);
         load().save(&file, k.clone(), record.clone()).unwrap();
         assert_eq!(load().get(&k), Some(&record));
-        assert!(load().get(&key(&profile, &gpu, "llama.cpp b2", "m", "v")).is_none());
-        assert!(load().get(&key(&profile, &Placement::Cpu, "llama.cpp b1", "m", "v")).is_none());
+        assert!(load().get(&key(&profile, &gpu, 0, "llama.cpp b2", "m", "v")).is_none());
+        assert!(load().get(&key(&profile, &gpu, 20, "llama.cpp b1", "m", "v")).is_none());
+        assert!(load().get(&key(&profile, &Placement::Cpu, 0, "llama.cpp b1", "m", "v")).is_none());
         profile.devices[0].driver = Some("new".into());
-        assert!(load().get(&key(&profile, &gpu, "llama.cpp b1", "m", "v")).is_none());
+        assert!(load().get(&key(&profile, &gpu, 0, "llama.cpp b1", "m", "v")).is_none());
         fs::write(&file, "broken").unwrap();
         assert!(load().get(&k).is_none());
         let _ = fs::remove_dir_all(dir);

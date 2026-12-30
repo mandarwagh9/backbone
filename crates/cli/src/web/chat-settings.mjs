@@ -8,7 +8,7 @@ import { announce, dialog, h } from "/core.mjs";
 const NUMBERS = [
   { id: "temperature", name: "Temperature", from: 0, to: 2, help: "0 always takes the most likely word. Higher is more varied." },
   { id: "top_p", name: "Top p", from: 0, to: 1, help: "Only the most likely words that make up this share." },
-  { id: "max_tokens", name: "Longest answer, in tokens", from: 1, to: 1000000, whole: true, help: "2,048 if empty." },
+  { id: "max_tokens", name: "Longest answer, in tokens", from: 1, to: 1000000, whole: true, help: "As long as the memory for text, if empty." },
   { id: "seed", name: "Seed", from: 0, to: 4294967295, whole: true, help: "The same seed and question usually give the same answer." },
 ];
 
@@ -36,6 +36,7 @@ export async function settings(c, blank) {
       id: "chat-instructions", rows: 3, value: c.settings.instructions ?? usual.instructions,
       placeholder: "None. For example: answer briefly, and in German.",
     });
+    const think = h("input", { type: "checkbox", id: "chat-think", checked: Boolean(c.settings.think), "aria-describedby": "chat-think-help" });
     const fields = NUMBERS.map((n) => ({
       ...n,
       input: h("input", {
@@ -56,12 +57,14 @@ export async function settings(c, blank) {
         else if (value !== undefined) out[f.id] = value;
       }
       if (wrong) return wrong.focus();
+      if (think.checked) out.think = true;
       if (instructions.value.trim() !== usual.instructions.trim()) out.instructions = instructions.value.trim();
       close({ model: model.value || null, settings: out });
     };
     const usualAgain = () => {
       model.value = "";
       instructions.value = usual.instructions;
+      think.checked = false;
       for (const f of fields) f.input.value = "";
       announce("All settings are as usual");
     };
@@ -70,6 +73,8 @@ export async function settings(c, blank) {
       h("p", { class: "quiet" }, "Only for this conversation, from the next answer on."),
       h("label", { htmlFor: "chat-model" }, "Model"), model,
       h("label", { htmlFor: "chat-instructions" }, "Instructions"), instructions,
+      h("label", { class: "tick" }, think, "Let the model think first"),
+      h("p", { class: "quiet", id: "chat-think-help" }, "Better for hard questions, and slower. Small models can lose their way."),
       h("div", { class: "numbers-row" }, fields.map((f) => h("div", {},
         h("label", { htmlFor: f.input.id }, f.name), f.input,
         h("p", { class: "quiet", id: `chat-${f.id}-help` }, f.help), f.problem))),
