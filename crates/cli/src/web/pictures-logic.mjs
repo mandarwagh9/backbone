@@ -148,6 +148,16 @@ export function bytesOf(url) {
 
 export const isPng = (bytes) => [137, 80, 78, 71].every((b, i) => bytes[i] === b);
 
+/** The size that a PNG gives in its first 24 bytes. Null when it is something else. */
+export function pngSize(url) {
+  const from = url.indexOf(",") + 1;
+  const bytes = bytesOf(url.slice(from, from + 32));
+  if (bytes.length < 24 || !isPng(bytes)) return null;
+  const view = new DataView(bytes.buffer);
+  const [width, height] = [view.getUint32(16), view.getUint32(20)];
+  return width && height ? { width, height } : null;
+}
+
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n;

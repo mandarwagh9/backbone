@@ -43,7 +43,12 @@ def find(d, css, seconds=20, true=lambda e: True):
 
 
 def shot(d, name):
-    d.save_screenshot(str(SHOTS / f"safari-{name}.png"))
+    file = SHOTS / f"safari-{name}.png"
+    d.save_screenshot(str(file))
+    # An empty page of this size takes 27 kB, a drawn one 100 or more. GitHub's Mac with 3 cores and 7 GB
+    # loads the page and never draws it, the one with 5 cores and 14 GB does.
+    if file.stat().st_size < 40_000:
+        print(f"  note  this browser has drawn nothing, see safari-{name}.png", flush=True)
 
 
 def main(d):

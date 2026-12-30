@@ -151,6 +151,13 @@ def pictures(port):
         p.click("[data-focus=delete]")
         p.click("text=Delete the picture")
         soon(p, "deleted", "async () => (await (await import('/store.mjs')).keys('pictures')).length === 3")
+    # Safari on a small virtual Mac drew nothing, and the finished picture never came.
+    with page(port, speed=8) as p:
+        p.add_init_script("HTMLImageElement.prototype.decode = () => new Promise(() => {})")
+        p.goto_view("pictures")
+        p.fill("#picture-prompt", "A red bicycle")
+        p.press("#picture-prompt", "Enter")
+        soon(p, "a picture although the browser never decodes it", "() => document.querySelector('.wall img')?.naturalWidth > 50", seconds=25)
 
 
 def agents(port):

@@ -25,6 +25,7 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 - The working memory of the engine grows by 4 KiB per token. The sums were up to 8% too high for short texts and up to 4.6% too low for 131,072 tokens. At 32,768 tokens they stay the same.
 - Requests with more than one instruction failed with the Qwen models.
 - A program with a wrong key or address could see a broken connection in place of the reason.
+- A finished picture never appeared when the browser could not make a small version of it. The page now shows the picture itself.
 
 ## [0.1.0] - 2026-12-29
 

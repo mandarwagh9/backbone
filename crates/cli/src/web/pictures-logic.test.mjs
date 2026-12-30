@@ -99,6 +99,15 @@ test("reads a data address", () => {
   assert.equal(p.isPng(bytes), true);
 });
 
+test("the size of a picture without drawing it", () => {
+  const start = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 0, 0, 0, 2, 0, 8, 2, 0, 0, 0];
+  const url = (bytes) => "data:image/png;base64," + Buffer.from(bytes).toString("base64");
+  assert.deepEqual(p.pngSize(url(start)), { width: 1024, height: 512 });
+  assert.equal(p.pngSize(url(start.slice(0, 20))), null, "cut short");
+  assert.equal(p.pngSize(url([255, 216, 255, ...start.slice(3)])), null, "not a PNG");
+  assert.equal(p.pngSize("data:image/png;base64,"), null);
+});
+
 test("a note does not say the name again", () => {
   const rest = "The recommended FLUX.2 klein 4B (q4_k_m) needs more memory than is free now.";
   assert.equal(p.noteWords(`Using SDXS 512 (q8_0). ${rest}`), rest);

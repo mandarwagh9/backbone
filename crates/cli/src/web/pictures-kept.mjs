@@ -3,7 +3,7 @@
 
 import { h, on, tell } from "/core.mjs";
 import * as store from "/store.mjs";
-import { bytesOf, fileName, isPng, zip } from "/pictures-logic.mjs";
+import { bytesOf, fileName, isPng, pngSize, zip } from "/pictures-logic.mjs";
 
 /** Newest first: `{ id, thumb, prompt, seed, model, seconds, width, height, created, favourite }`. */
 export let list = [];
@@ -18,6 +18,8 @@ export const homeless = new Set();
 /** Pictures that are only here, by id. */
 const here = new Map();
 const EDGE = 480;
+/** Milliseconds for making a small version. */
+const PATIENCE = 10_000;
 let mine = 0;
 /** Counts what this page wrote and deleted. */
 let changes = 0;
@@ -62,7 +64,7 @@ export async function refresh() {
     const p = await store.get("pictures", id);
     if (!p) continue;
     const { url, ...rest } = p;
-    const drawn = p.thumb && p.width ? rest : { ...rest, ...(await shrink(url).catch(() => ({ thumb: url, width: 1, height: 1 }))) };
+    const drawn = p.thumb && p.width ? rest : { ...rest, ...(await preview(url)) };
     small.set(id, drawn);
     await store.put("thumbs", drawn).catch(() => {});
   }
@@ -98,9 +100,25 @@ async function shrink(url) {
   return { width, height, thumb: webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.8) };
 }
 
+/**
+ * The small version, or the picture itself when the browser cannot make one. A browser that draws nothing
+ * may also never answer, and a finished picture must not get lost then.
+ */
+async function preview(url) {
+  let timer;
+  const late = new Promise((_, refuse) => (timer = setTimeout(refuse, PATIENCE)));
+  try {
+    return await Promise.race([shrink(url), late]);
+  } catch {
+    return { thumb: url, ...(pngSize(url) ?? { width: 1, height: 1 }) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Puts a new picture first. It is in the list even when it cannot be written. */
 export async function add(item, { url, seed, model, seconds }) {
-  const drawn = await shrink(url);
+  const drawn = await preview(url);
   const p = { id: item.id, ...drawn, prompt: item.prompt, seed, model, seconds, created: Date.now(), favourite: false };
   here.set(p.id, url);
   list = [p, ...list];
