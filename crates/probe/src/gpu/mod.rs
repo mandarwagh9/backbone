@@ -16,6 +16,7 @@ mod windows;
 pub use isolate::init;
 #[cfg(target_os = "macos")]
 pub(crate) use isolate::run;
+pub use nvidia::memory_used as nvidia_memory_used;
 pub use resolve::{Found, resolve};
 
 use serde::{Deserialize, Serialize};

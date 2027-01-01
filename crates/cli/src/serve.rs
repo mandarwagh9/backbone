@@ -15,7 +15,7 @@ use crate::{
     guard::{self, Guard, Level, Step},
     images, incoming, models, paths,
     progress::{say, words},
-    recommend, run, trust,
+    recommend, run,
 };
 use agents::Seat;
 use axum::{
@@ -32,6 +32,7 @@ use backbone_schemas::*;
 use backbone_store::Store;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use forms::Form;
+pub use forms::fit_own;
 use now::Held;
 use serde_json::{Value, json};
 use std::{
@@ -1106,23 +1107,20 @@ impl Worker {
         // First, so that its memory counts as free.
         self.make_room(ability, wanted.as_deref());
         self.working(Some(json!({ "kind": "loading" })));
-        let (profile, choice, server) = loop {
-            let (profile, choice) = self.choose(ability, wanted.as_deref())?;
-            let pick = &choice.pick;
-            match run::start(&self.catalog, &self.store, &profile, pick, self.parallel as u32, true) {
-                Ok(server) => break (profile, choice, server),
-                Err(e) if wanted.is_none() && trust::is_left_out(&pick.model_id, &pick.variant_id) => {
-                    say(format_args!("{e}. Looking for another model."));
-                }
-                Err(e) => return Err(e),
-            }
-        };
+        let (wanted, parallel) = (wanted.as_deref(), self.parallel as u32);
+        let look = |below| self.choose(ability, wanted, below);
+        let (profile, choice, server) =
+            run::load_best(&self.catalog, &self.store, wanted, parallel, |_| true, look)?;
         let name = recommend::name(&self.catalog, &choice.pick.model_id, &choice.pick.variant_id);
         say(format_args!("{name} is ready."));
         let mut status = self.status.lock().unwrap();
         status.loaded = Some(format!("{}:{}", choice.pick.model_id, choice.pick.variant_id));
         status.context_tokens = choice.pick.context_tokens;
         status.notice = None;
+        if let Some(held) = &mut status.held {
+            // Too little memory can have changed both since it was chosen.
+            (held.pick, held.note) = (choice.pick.clone(), choice.note);
+        }
         drop(status);
         self.guard.begin();
         self.idle = Instant::now();
@@ -1131,11 +1129,17 @@ impl Worker {
         Ok(())
     }
 
-    /// The model for the memory that is free now. From here on it counts as the one in memory.
-    fn choose(&self, ability: Ability, wanted: Option<&str>) -> Result<(Profile, run::Choice), String> {
+    /// The model for the memory that is free now, out of those that take less than `below`. From here on
+    /// it counts as the one in memory.
+    fn choose(
+        &self,
+        ability: Ability,
+        wanted: Option<&str>,
+        below: Option<u64>,
+    ) -> Result<(Profile, run::Choice), String> {
         let found = backbone_probe::detect(self.store.dir());
         let (mut choice, before) =
-            now::choose(&self.catalog, &self.store, &self.guard, &found, None, ability, wanted)?;
+            now::choose(&self.catalog, &self.store, &self.guard, &found, None, ability, wanted, below)?;
         if let Some(note) = &choice.note {
             say(note);
         }
@@ -1164,7 +1168,8 @@ impl Worker {
         // The language model and the image model take turns in memory.
         self.make_room(Ability::Image, model.as_deref());
         self.working(Some(json!({ "kind": "loading" })));
-        let (profile, choice) = self.choose(Ability::Image, model.as_deref()).map_err(|e| Failure(503, e))?;
+        let (profile, choice) =
+            self.choose(Ability::Image, model.as_deref(), None).map_err(|e| Failure(503, e))?;
         self.guard.begin();
         let in_ram = guard::holds_ram(&profile, &choice.pick);
         let mut stopped = None;
@@ -1258,12 +1263,13 @@ enum Part {
 fn chat(
     line: &llama::Line,
     form: Form,
-    body: Value,
+    mut body: Value,
     reply: oneshot::Sender<Answer>,
     silence: Duration,
     stop: &OnceLock<String>,
 ) -> bool {
     let line = line.separate();
+    form.fit_thoughts(&mut body, &line.thinking);
     let (tell, parts) = mpsc::channel();
     let engine = line.clone();
     thread::spawn(move || {

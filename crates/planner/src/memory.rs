@@ -237,6 +237,11 @@ impl Pool {
         self.left(bytes).into_iter().map(|d| d.1).max().unwrap_or(0)
     }
 
+    /// What a language model takes here.
+    pub fn need(&self, m: &Model, v: &Variant, context: u32) -> u64 {
+        need(m, v, context, self.fast)
+    }
+
     pub fn placement_for(&self, bytes: u64) -> Placement {
         if self.devices.is_empty() {
             return Placement::Cpu;
@@ -269,6 +274,20 @@ pub fn language_bytes(m: &Model, v: &Variant, context: u32) -> u64 {
     v.loaded_bytes() + kv_bytes_per_token * context as u64 + overhead_bytes
 }
 
+/// What a language model takes where it runs. On graphics cards with memory of their own, the engine
+/// keeps the table for reading words in RAM.
+pub fn need(m: &Model, v: &Variant, context: u32, on_cards: bool) -> u64 {
+    let aside = if on_cards { v.always_in_ram() } else { 0 };
+    language_bytes(m, v, context).saturating_sub(aside)
+}
+
+/// A model that takes `whole` on a graphics card, with the part that reads pictures in RAM: the bytes on
+/// the card and those in RAM. Its working buffers still count on the card, as nobody measured their share.
+pub fn without_pictures(v: &Variant, whole: u64) -> Option<(u64, u64)> {
+    let part = v.file(FileRole::VisionProjector)?.bytes;
+    Some((whole.saturating_sub(part), part + v.always_in_ram() + SPLIT_RAM_COST))
+}
+
 /// A mixture-of-experts model on one graphics card, with the experts of some layers in RAM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Split {
@@ -284,7 +303,7 @@ pub struct Split {
 /// can be smaller than the others, so what leaves the card counts low and what arrives in RAM high.
 pub fn split(m: &Model, v: &Variant, context: u32, card: u64) -> Option<Split> {
     let p = v.parts.as_ref()?;
-    let whole = language_bytes(m, v, context).saturating_sub(p.embedding_bytes);
+    let whole = need(m, v, context, true);
     let gone = |layers: u32| match layers == p.expert_layers {
         true => p.expert_bytes,
         false => p.smallest_expert_layer_bytes * u64::from(layers),

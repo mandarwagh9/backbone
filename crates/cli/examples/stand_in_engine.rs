@@ -9,6 +9,10 @@
 //! `STAND_IN_GARBLED` holds words. A model writes the same sign over and over when one of them is in its
 //! path, in the path of the engine or in its device.
 //! With `STAND_IN_BROKEN` set, a copy in a folder of a CUDA engine does not start.
+//! `STAND_IN_MEMORY` holds pairs such as `Q8_0=8192`: a model with that word in its path ends for lack of
+//! memory when it is started with more tokens of text.
+//! `STAND_IN_LEVELS` holds the levels of effort that the template of every model knows. As the real
+//! engine does, it refuses others.
 //!
 //! It also stands in for `nvidia-smi`, for an RTX 4090.
 
@@ -102,7 +106,18 @@ fn main() {
         fs::write(output, b"\x89PNG stand-in").unwrap();
         return;
     }
-    log(&format!("started on {}", after("--device").unwrap_or_default()));
+    let size = after("--ctx-size").unwrap_or_default();
+    log(&format!("started on {} with {size}", after("--device").unwrap_or_default()));
+    let (model, limits) = (after("--model").unwrap(), env::var("STAND_IN_MEMORY").unwrap_or_default());
+    for (word, most) in limits.split_whitespace().filter_map(|l| l.split_once('=')) {
+        if model.contains(word) && size.parse::<u32>().unwrap() > most.parse().unwrap() {
+            // As b13815 wrote it with a text that was much too long.
+            eprintln!("ggml_vulkan: Device memory allocation of size 2662596608 failed.");
+            eprintln!("ggml_vulkan: vk::Device::allocateMemory: ErrorOutOfDeviceMemory");
+            eprintln!("0.12.941.999 E srv  server_run_i: exiting due to model loading error");
+            exit(1);
+        }
+    }
     let listener = TcpListener::bind(("127.0.0.1", after("--port").unwrap().parse().unwrap())).unwrap();
     for stream in listener.incoming() {
         let hang = hangs("health-hang");
@@ -145,6 +160,14 @@ fn answer(mut s: TcpStream, hang: bool) {
         let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
         return;
     }
+    let levels = env::var("STAND_IN_LEVELS").unwrap_or_default();
+    let levels: Vec<&str> = levels.split_whitespace().collect();
+    if head.starts_with("GET /props") {
+        let props = json!({ "chat_template_caps": { "reasoning_effort_levels": levels } }).to_string();
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close";
+        let _ = write!(s, "{head}\r\nContent-Length: {}\r\n\r\n{props}", props.len());
+        return;
+    }
     if head.starts_with("GET /slots") {
         // The real engine answers this from its main loop.
         while STUCK.load(Ordering::Relaxed) {
@@ -173,6 +196,16 @@ fn answer(mut s: TcpStream, hang: bool) {
     let path = head.split(' ').nth(1).unwrap_or_default().to_string();
     if path != "/v1/chat/completions" {
         log(&format!("to {path}"));
+    }
+    let asked: Value = serde_json::from_str(&body).unwrap_or_default();
+    let places = ["/reasoning_effort", "/reasoning/effort", "/output_config/effort"];
+    let level =
+        places.iter().find_map(|p| asked.pointer(p)?.as_str()).filter(|l| !["none", "off"].contains(l));
+    if let Some(level) = level.filter(|l| !levels.is_empty() && !levels.contains(l)) {
+        let error = json!({ "error": { "code": 400, "message": format!("unsupported level {level}") } });
+        let (error, head) = (error.to_string(), "HTTP/1.1 400 Bad Request\r\nConnection: close");
+        let _ = write!(s, "{head}\r\nContent-Length: {}\r\n\r\n{error}", error.len());
+        return;
     }
     if body.contains("LONG") {
         let error = r#"{"error":{"code":400,"message":"request (9000 tokens) exceeds the available context size (4096 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":9000,"n_ctx":4096}}"#;

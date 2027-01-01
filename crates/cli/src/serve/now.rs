@@ -62,7 +62,8 @@ impl Held {
 }
 
 /// The model for a request that names `wanted`, or for one without a name, and the memory it was chosen
-/// for. `held` is a model that leaves first.
+/// for. `held` is a model that leaves first. Only models that take less than `below` count.
+#[allow(clippy::too_many_arguments)]
 pub fn choose(
     catalog: &Catalog,
     store: &Store,
@@ -71,14 +72,16 @@ pub fn choose(
     held: Option<&Held>,
     ability: Ability,
     wanted: Option<&str>,
+    below: Option<u64>,
 ) -> Result<(run::Choice, LiveState), String> {
     let mut live = found.live.clone();
     guard.plan_with(&mut live);
     if let Some(held) = held {
         held.leave(&found.profile, &mut live);
     }
-    let has =
-        |m: &Model, v: &Variant| store.has(v) && (wanted.is_some() || !trust::is_left_out(&m.id, &v.id));
+    let has = |m: &Model, v: &Variant| {
+        store.has(v) && below.is_none_or(|b| v.loaded_bytes() < b) && run::allowed(m, v, wanted)
+    };
     let choice = run::choose(catalog, &found.profile, &live, ability, has, wanted)
         // When nothing else is there, the failure is what counts.
         .map_err(|why| trust::last_reason().filter(|_| ability != Ability::Image).unwrap_or(why))?;
@@ -111,7 +114,7 @@ async fn now(State(app): State<App>) -> Answer {
             if let Some(held) = held.as_ref().filter(|h| h.takes(ability, None)) {
                 return answer(&held.pick, held.note.clone());
             }
-            match choose(&app.catalog, &store, &guard, &found, held.as_ref(), ability, None) {
+            match choose(&app.catalog, &store, &guard, &found, held.as_ref(), ability, None, None) {
                 Ok((choice, _)) => answer(&choice.pick, choice.note),
                 Err(why) => json!({ "model": null, "note": why }),
             }

@@ -74,7 +74,7 @@ export async function settings(c, blank) {
       h("label", { htmlFor: "chat-model" }, "Model"), model,
       h("label", { htmlFor: "chat-instructions" }, "Instructions"), instructions,
       h("label", { class: "tick" }, think, "Let the model think first"),
-      h("p", { class: "quiet", id: "chat-think-help" }, "Better for hard questions, and slower. Small models can lose their way."),
+      h("p", { class: "quiet", id: "chat-think-help" }, "Better for hard questions, and slower. Small models can lose their way. Some models always think, and this makes them think longer."),
       h("div", { class: "numbers-row" }, fields.map((f) => h("div", {},
         h("label", { htmlFor: f.input.id }, f.name), f.input,
         h("p", { class: "quiet", id: `chat-${f.id}-help` }, f.help), f.problem))),

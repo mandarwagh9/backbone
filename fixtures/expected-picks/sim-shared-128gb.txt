@@ -1,7 +1,7 @@
 budget    110.25 GiB: 110.2 GiB of the 127.4 GiB that the GPU shares with the system, with room kept for the driver and other programs
 loaded    Together, 52.88 GiB to download
 text      qwen4-35b-a3b q4_k_m on gpu0, 26.69 GiB, context 131072
-          passed over qwen4-35b-a3b q6_k: would write only about 7 tokens per second (estimate)
+          passed over glm-5.3-flash q4_k_xl: needs about 193.9 GiB
 vision    qwen4-35b-a3b q4_k_m on gpu0, 26.69 GiB, context 131072
 image     z-image-turbo bf16 on gpu0, 21.14 GiB
 note      Qwen4 35B A3B reads a table of 10.7 GiB from the drive while it writes, so its files belong on an SSD.

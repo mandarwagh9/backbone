@@ -17,8 +17,8 @@ pub struct Plan {
     pub download_bytes: u64,
     #[serde(default)]
     pub notes: Vec<String>,
-    /// A better language model that this computer could hold in a way that nobody has tried. It is not
-    /// part of `picks` or of `download_bytes`, and runs only when it is asked for.
+    /// A better language model that nobody has tried yet, or not in the way that this computer could hold
+    /// it. It is not part of `picks` or of `download_bytes`, and runs only when it is asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offer: Option<Pick>,
 }
@@ -40,6 +40,10 @@ pub struct Budget {
     pub bytes: u64,
     /// How the number was reached, in words.
     pub explanation: String,
+    /// True for graphics cards with memory of their own. There, the table for reading words stays in RAM
+    /// and is not part of what a model needs.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub on_cards: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -57,7 +61,11 @@ pub struct Pick {
     /// is on a graphics card.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub expert_layers_in_ram: u32,
-    /// The RAM for them, on top of `memory_bytes`.
+    /// The part that reads pictures stays in RAM and runs on the processor, while the rest of the model is
+    /// on a graphics card.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pictures_in_ram: bool,
+    /// The RAM for these parts, on top of `memory_bytes`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub ram_bytes: u64,
     /// Context length the estimate assumes. Absent for image models.

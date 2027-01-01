@@ -8,7 +8,7 @@ use axum::{
     http::Uri,
     routing::{get, post},
 };
-use backbone_planner::{LENGTHS, image_bytes, language_bytes, pace, plan};
+use backbone_planner::{LENGTHS, image_bytes, need, pace, plan};
 use backbone_schemas::*;
 use backbone_store::{Deleted, Store, StoreError};
 use serde_json::{Value, json};
@@ -31,7 +31,9 @@ const SIMULATED: &[(&str, &str)] = profiles! {
     "sim-gpu-4gb"
     "sim-gpu-8gb"
     "sim-gpu-12gb"
+    "sim-gpu-16gb"
     "sim-gpu-24gb"
+    "sim-gpu-32gb"
     "sim-gpu-2x24gb"
     "sim-gpu-48gb-no-vulkan"
     "sim-gpu-96gb"
@@ -166,6 +168,7 @@ fn fit_json(
             "context_tokens": p.context_tokens,
             "memory_bytes": p.memory_bytes,
             "expert_layers_in_ram": p.expert_layers_in_ram,
+            "pictures_in_ram": p.pictures_in_ram,
             "ram_bytes": p.ram_bytes,
             "fits": p.fits,
             "reason": p.reason,
@@ -184,8 +187,10 @@ fn fit_json(
             "publisher": m.publisher,
             "licence": m.licence.id,
             "licence_url": m.licence.url,
+            "usage_policy": m.licence.usage_policy,
             "abilities": m.abilities,
             "rank": m.quality.rank,
+            "test_url": m.quality.test.as_ref().map(|t| &t.url),
             "max_context_tokens": match m.sizing {
                 Sizing::Language { max_context_tokens, .. } => Some(max_context_tokens),
                 Sizing::Diffusion { .. } => None,
@@ -218,16 +223,23 @@ fn variant_json(
     measured: Option<Measurement>,
 ) -> Value {
     let (base, per_token) = match m.sizing {
-        Sizing::Language { kv_bytes_per_token, .. } => (language_bytes(m, v, 0), kv_bytes_per_token),
+        Sizing::Language { kv_bytes_per_token, .. } => {
+            (need(m, v, 0, plan.budget.on_cards), kv_bytes_per_token)
+        }
         Sizing::Diffusion { .. } => (image_bytes(m, v), 0),
     };
+    // Of the files: what stays on the drive, and in RAM beside a graphics card.
+    let on_cards = plan.budget.on_cards && matches!(m.sizing, Sizing::Language { .. });
+    let aside = v.total_bytes() - v.loaded_bytes() + if on_cards { v.always_in_ram() } else { 0 };
     let pace = pace(profile, plan, m, v);
     json!({
         "id": format!("{}:{}", m.id, v.id),
         "label": v.id,
+        "grounds": m.quality.grounds(&v.id),
         "bytes": v.total_bytes(),
         "missing_bytes": store.missing_bytes(v),
         "base_bytes": base,
+        "aside_bytes": aside,
         "bytes_per_token": per_token,
         "estimate_tokens_per_second": pace.tokens_per_second,
         "too_slow": pace.too_slow,
@@ -421,9 +433,12 @@ mod tests {
                 for v in &m.variants {
                     let j = find(&format!("{}:{}", m.id, v.id));
                     let (base, each) = (j["base_bytes"].as_u64().unwrap(), &j["bytes_per_token"]);
+                    let Sizing::Language { overhead_bytes, .. } = m.sizing else { panic!("{}", m.id) };
+                    let aside = j["aside_bytes"].as_u64().unwrap();
+                    assert_eq!(base + aside, v.total_bytes() + overhead_bytes, "{id} {}:{}", m.id, v.id);
                     for tokens in LENGTHS {
                         let need = base + each.as_u64().unwrap() * u64::from(tokens);
-                        assert_eq!(need, language_bytes(m, v, tokens));
+                        assert_eq!(need, backbone_planner::need(m, v, tokens, plan.budget.on_cards));
                     }
                 }
             }

@@ -2,6 +2,8 @@
 
 The commands were run on Windows 11 (Core Ultra 5 125H, 16 GB of RAM), called the reference laptop below. `start`, `plan`, `doctor`, `run text`, `run image`, `tune` and `agent` were also run in Ubuntu 24.04 under WSL. Paths with forward slashes work in PowerShell, Git Bash and Linux shells.
 
+The guide describes the source code, which is ahead of the 0.2.0 packages. [The changelog](../CHANGELOG.md) lists under "Unreleased" what they do not have yet, for example Muse Glimmer and `backbone check --model`.
+
 ## Install a package
 
 A package holds the finished program, so you do not need Rust. Get the one for your system from the [releases page](https://github.com/mandarwagh9/backbone/releases), and [check it](#check-a-download) if you like.
@@ -68,6 +70,8 @@ backbone start
 
 This looks at the computer, shows the recommended models and the download size, and asks once. Then it downloads the two engines and the models that are missing and opens the page for chat and pictures. `--small` takes the two smallest models (1.3 GiB) and `--yes` the recommended ones, both without a question, and `--no-browser` only prints the address. `--tune` measures the fastest settings first.
 
+If a recommended model needs more memory than is free at that moment, `start` says so before the download. Press `f` to get the best models that start at once, or close other programs later.
+
 If Backbone already runs, `start` opens its page and ends. Ctrl+C stops Backbone and takes the models out of memory.
 
 On Linux the engines need `libgomp` and OpenSSL 3. Most systems have them. If one is missing, Backbone names it and the package to install before it downloads any model.
@@ -81,13 +85,13 @@ backbone plan --context 65536
 backbone plan --json
 ```
 
-The first command recommends a text, a vision and an image model. One model usually does both text and vision.
+The first command recommends a text, a vision and an image model. One model usually does both text and vision. Under "Why" it says what the choice rests on: points in a public test, or Backbone's own judgement.
 
 On a small computer the text and image models take turns: starting one means the other is not in memory. `--keep-both-loaded` picks models that fit at the same time, which usually means a weaker image model.
 
 `--context` asks for models that keep that many tokens of text in mind, about 0.75 English words each. Without it, Backbone takes up to 32,768, and more where memory is left over.
 
-"Also possible" names a better model that would run with a part of it in RAM. Nobody has tried that with Backbone on a graphics card. It runs only when you name it.
+"Also possible" names a better model with a catch: one that is new in the catalog, or one that would run with a part of it in RAM. It runs only when you name it. Backbone says whether its makers have tried it, on which card, and how fast it was. For Muse Glimmer, Backbone also shows the address of [Meta's rules for its use](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) before the download. Among other things, Meta does not intend it for people under 18 and forbids military use. Read them first, above all if you build a product on it.
 
 If too little memory is free at that moment, Backbone names smaller models that would start right away.
 
@@ -98,7 +102,7 @@ backbone doctor --save my-computer.json
 backbone plan --profile my-computer.json
 ```
 
-The source code has [18 profiles written by hand](../fixtures/profiles), for example of a computer with four graphics cards.
+The source code has [20 profiles written by hand](../fixtures/profiles), for example of a computer with four graphics cards.
 
 ## Check the hardware report
 
@@ -114,7 +118,20 @@ This lists what each source said about your GPU's memory, which one Backbone use
 backbone check
 ```
 
-This asks first, downloads the two smallest models (1.32 GiB) if they are missing, and tries text, a question about a picture, and making a picture. The results go into `backbone-report.txt` with the hardware report. Nothing is sent. With `--recommended` it uses the models recommended for your computer, which can be large. With `--also-possible` it tries the model that `backbone plan` lists under that name. On a GPU the report also says how long the model needs to read 4,000 tokens.
+This asks first, downloads the two smallest models (1.32 GiB) if they are missing, and tries text, a question about a picture, and making a picture. The results go into `backbone-report.txt` with the hardware report. Nothing is sent.
+
+On a GPU the report also says how long the model needs to read 4,000 tokens. Three options choose larger models:
+
+- `--recommended` takes the models recommended for your computer.
+- `--also-possible` takes the one that `backbone plan` lists under that name.
+- `--model NAME` takes any model from `backbone list` that writes text.
+
+Such a model also gets 30 questions: 20 plain ones, 5 about pictures and 5 with tools. A program can tell whether the answers are right, so you can compare two models on your computer. The questions are short and say little about long work. Beside the answers, the report has the most memory that the model took and what was planned. After an hour the questions stop. To compare: on a laptop with Intel Arc graphics, Qwen3.5 2B had 19 right and Qwen3.5 0.8B had 6 (1 January 2027, one run each).
+
+```sh
+backbone check --model qwen3.5-9b:q6_k --output nine.txt
+backbone check --also-possible --output other.txt
+```
 
 ## Download models
 
@@ -141,7 +158,7 @@ With `--think` the model works the answer out first. Its thoughts go to standard
 
 Without a question, `backbone run text` starts a chat. An empty line ends it.
 
-Backbone uses the best downloaded model that fits in the memory that is free. If that is not the recommended one, it says why. With `--model` it tries the model you name, even when it may not fit or will be slow.
+Backbone uses the best downloaded model that fits in the memory that is free. If that is not the recommended one, it says why. With `--model` it tries the model you name, even when it may not fit or will be slow. A model that finds too little memory while it loads is tried again with room for a shorter text, and then a smaller downloaded one takes its place.
 
 The answer goes to standard output, and everything else to standard error, so answers can be saved with `>`.
 
@@ -266,7 +283,7 @@ As `model`, send `text`, `vision` or `image` for the best downloaded one that fi
 - Pictures, and chats with another model, wait until the running chats are done. `status` shows how many requests are running and waiting.
 - After 10 minutes without a request the language model leaves memory. Change this with `--keep-loaded MINUTES`.
 - An answer may be as long as the room for text allows, unless the request sets `max_tokens`. Backbone keeps room for up to 32,768 tokens of questions and answers, and for up to 131,072 where memory is left over. `--context TOKENS` sets it, from 4,096 to 262,144.
-- Models think before they answer only when they are asked to: with `reasoning_effort` set to `low`, `medium` or `high`, or with `reasoning` or `thinking` in the other two forms. Thoughts come as `reasoning_content`, apart from the answer.
+- Models think before they answer only when they are asked to: with `reasoning_effort` set to a level such as `low`, `medium` or `high`, or with `reasoning` or `thinking` in the other two forms. Models know different levels, so one that a model does not have becomes the nearest that it has: `medium` is `high` for Qwen4. Some models always think. When nobody asks for it, they do so at their lowest level, with at most 2,048 tokens and at most half of `max_tokens`. `thinking_budget_tokens` sets another limit. Thoughts come as `reasoning_content`, apart from the answer.
 - Several instructions in one request are joined, because the models take one.
 - Fields of a chat request that Backbone does not know go to llama.cpp's server unchanged.
 - Links to pictures are refused, because the engine would fetch them from the internet. A `size`, or an `n` above 1, is refused as well: each model has one size that suits it, and each request makes one picture.
@@ -393,7 +410,7 @@ The chip and the memory in `doctor` should agree with "About This Mac". If somet
 
 ## Try it on an NVIDIA card
 
-Backbone has never run on an NVIDIA card, so everything here follows from documentation. It uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
+Backbone has run on two NVIDIA cards so far. One is a GTX 1080 Ti on Linux, with driver 580 and the smallest text model, on 30 December 2026. The other is a Tesla T4 on Linux, also with driver 580, with Qwen3.5 9B and Muse Glimmer 1.5 30B, on 1 January 2027. Neither had a Vulkan driver, so the pictures were made on the processor. Everything else here follows from documentation. Backbone uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
 
 | Card | Driver for text | Driver for pictures, on Windows only |
 |---|---|---|
@@ -403,6 +420,8 @@ Backbone has never run on an NVIDIA card, so everything here follows from docume
 | GTX 900 | Windows 552, Linux 571 | Vulkan only |
 
 CUDA on Linux also needs glibc 2.38, as in Ubuntu 24.04 and Debian 13. On an older system Backbone uses Vulkan.
+
+The first answer on an RTX 2000, T4, GTX 1000 or older card takes long, because the engine then prepares its code for the card. On the T4 it was 49 seconds after loading with the 9B, and 169 seconds with Muse Glimmer. After that it starts to answer a short question in less than a second.
 
 On Linux, pictures need Vulkan, because the engine for them has no CUDA build there. Drivers for servers without a screen often leave Vulkan out. Text then runs on the card and pictures on the processor.
 
@@ -423,12 +442,14 @@ backbone check
 | "is the smallest downloaded model, but it needs about ..." | Close other programs, or pull a smaller model from `backbone list` |
 | "The engine cannot use ..., so the model runs on the CPU" | Update the graphics driver. `backbone doctor` shows what was found |
 | "is not used yet, because its driver does not offer Vulkan" | Install a graphics driver with Vulkan from the maker of the card. Until then Backbone uses what else is there |
+| "NVIDIA's driver did not list it" | If you hid the card on purpose, nothing. Otherwise see whether `nvidia-smi -L` shows it. A virtual machine may hold it, or it may be too old for the installed driver |
 | "its driver ... is too old for the engines" | Install a newer NVIDIA driver, from the number in the message on |
 | "The CUDA engine cannot use ..." or "Trying again with the Vulkan engine" | The model runs with the other engine. A newer NVIDIA driver may help. `BACKBONE_NO_CUDA=1` goes straight to the other engine |
 | "will be slow" | The model runs, but a smaller one from `backbone list` answers faster |
 | "was loaded, and gave ... to a simple question", or noise in place of words | Backbone tries another engine or model by itself. Update the graphics driver, and please [report it](https://github.com/mandarwagh9/backbone/issues/new/choose) with the output of `backbone check` |
 | "Prompt is too long" in Claude Code | Start Backbone with a larger `--context`, or see [Coding agents](#coding-agents) |
-| "the model did not load" | The engine's last messages follow. Too little free memory is a common cause |
+| "there was not enough free memory" | Backbone has tried a shorter text and a smaller downloaded model already. Close other programs, or download a smaller model |
+| "the model did not load" | The engine's last messages follow |
 | "a system file is missing" | Install the Microsoft Visual C++ runtime from the address in the message |
 | "download stopped" | Run the same command again |
 | "does not match its published SHA-256" | Run it again. If it repeats, something is changing the download on the way |

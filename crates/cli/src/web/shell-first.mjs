@@ -124,7 +124,8 @@ function render() {
         h("h3", {}, short(m.name)),
         h("p", { class: "amount numbers" }),
         h("p", {}, `${kinds(m.abilities)}. `, m.warning || pick?.reason || (m.abilities.includes("image") ? "Small and quick, with simpler pictures." : "Small and quick, with weaker answers.")),
-        h("p", {}, `By ${m.publisher}, licence `, h("a", { href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, m.licence)));
+        h("p", {}, `By ${m.publisher}, licence `, h("a", { href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, m.licence),
+          m.usage_policy && [", with ", h("a", { href: m.usage_policy, target: "_blank", rel: "noopener noreferrer" }, "rules for its use")]));
     }),
     Object.entries(answer?.blocked ?? {}).map(([a, why]) => h("li", {}, h("h3", {}, BLOCKED[a]), h("p", {}, `It does not run on this computer: ${why}.`))),
   ]);

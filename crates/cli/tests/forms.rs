@@ -71,3 +71,51 @@ fn the_length_of_the_text_can_be_chosen_and_is_named() {
     b.ask(CHAT, "", &b.chat("hi", false)).unwrap();
     assert!(b.status().contains(r#""context_tokens":12345"#), "{}", b.status());
 }
+
+/// Qwen4 knows these levels. The engine refuses others, so a program with its usual "medium" got an error.
+#[test]
+fn every_level_of_effort_gets_an_answer() {
+    let b = start_as("levels", &[], &[], &[("STAND_IN_LEVELS", "low high xhigh")]);
+    for level in ["none", "minimal", "low", "medium", "high", "xhigh", "max"] {
+        let chat = json!({ "model": TEXT, "reasoning_effort": level,
+            "messages": [{ "role": "user", "content": "hi" }] });
+        let input = json!({ "model": TEXT, "input": "hi", "reasoning": { "effort": level } });
+        let think = json!({ "thinking": { "type": "adaptive" }, "output_config": { "effort": level } });
+        for (to, body) in [
+            (CHAT, chat.to_string()),
+            ("POST /v1/responses", input.to_string()),
+            (MESSAGES, message("hi", think)),
+        ] {
+            let answer = b.ask(to, "", &body).unwrap();
+            assert!(answer.starts_with("HTTP/1.1 200"), "{level} to {to}: {answer}");
+        }
+    }
+    let events = b.events();
+    assert!(events.contains(r#""reasoning_effort":"high""#) && !events.contains(r#""medium""#), "{events}");
+}
+
+/// Muse Glimmer thinks as long as it likes when nobody says how long. The engine is a stand-in, and its
+/// files are empty.
+#[test]
+fn a_model_that_always_thinks_does_it_briefly_unless_asked() {
+    const MUSE: (&str, &str) = ("muse-glimmer-1.5-30b", "ora-2.5bpw");
+    let b = start_as("always-thinks", &[], &[MUSE], &[("STAND_IN_LEVELS", "low medium high xhigh")]);
+    let chat = |level: Value| {
+        let messages = json!([{ "role": "user", "content": "hi" }]);
+        json!({ "model": MUSE.0, "reasoning_effort": level, "messages": messages }).to_string()
+    };
+    let responses = json!({ "model": MUSE.0, "input": "hi" }).to_string();
+    let plain = message("hi", json!({ "model": MUSE.0, "max_tokens": 900 }));
+    for (to, body) in [(CHAT, chat(Value::Null)), ("POST /v1/responses", responses), (MESSAGES, plain)] {
+        let answer = b.ask(to, "", &body).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{to}: {answer}");
+        let events = b.events();
+        let last = events.lines().rfind(|l| l.starts_with("asked ")).unwrap();
+        assert!(last.contains(r#"effort":"low""#), "{to}: {last}");
+    }
+    b.ask(CHAT, "", &chat(json!("high"))).unwrap();
+    assert!(b.events().contains(r#""reasoning_effort":"high""#), "{}", b.events());
+    // The model that a request without a name gets is another one.
+    b.ask(CHAT, "", r#"{"messages":[{"role":"user","content":"hi"}]}"#).unwrap();
+    assert!(b.status().contains(&format!(r#""loaded":"{TEXT}:q4_k_m""#)), "{}", b.status());
+}

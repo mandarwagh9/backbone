@@ -127,7 +127,8 @@ pub fn with_second_try<T>(
 ) -> (Result<T, String>, Option<String>) {
     let (used_cuda, first) = attempt(true);
     match first {
-        Err(e) if used_cuda && has_vulkan(profile, &pick.placement) => {
+        // The card is the same, so another engine would not have more memory on it.
+        Err(e) if used_cuda && !llama::lacked_memory(&e) && has_vulkan(profile, &pick.placement) => {
             say(format_args!("{e}\nTrying again with the Vulkan engine ..."));
             let second = attempt(false).1;
             if second.is_ok() {

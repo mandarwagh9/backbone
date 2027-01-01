@@ -43,6 +43,7 @@ export function offers() {
     };
     const about = h("p", { class: "quiet" }, `by ${o.publisher}, licence `,
       h("a", { href: o.licence_url, target: "_blank", rel: "noopener noreferrer" }, o.licence),
+      o.usage_policy && [", with ", h("a", { href: o.usage_policy, target: "_blank", rel: "noopener noreferrer" }, "rules for its use")],
       o.recommended ? "" : ". Smaller, for a first try, with weaker answers");
     if (d && logic.underWay(d)) {
       return h("li", { data: { model: o.model } }, h("h3", {}, o.name),

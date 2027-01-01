@@ -1,6 +1,6 @@
 //! Which engine NVIDIA cards get. All of it is worked out from documentation, none on a real card.
 
-use backbone_planner::{Api, NEVER_ON_NVIDIA, Options, api, nvidia_notes, plan};
+use backbone_planner::{Api, NEW_ON_NVIDIA, Options, api, nvidia_notes, plan};
 use backbone_schemas::*;
 use std::{fs, path::PathBuf};
 
@@ -100,7 +100,7 @@ fn a_card_without_vulkan_runs_text_and_leaves_pictures_to_the_processor() {
     assert_eq!(plan.residency, Residency::Together);
     assert!(pick(Ability::Text).experimental && !image.experimental);
     assert!(image.reason.contains("for the processor"), "{}", image.reason);
-    assert!(plan.notes.iter().any(|n| n == NEVER_ON_NVIDIA));
+    assert!(plan.notes.iter().any(|n| n == NEW_ON_NVIDIA));
     assert!(plan.notes.iter().any(|n| n.starts_with("Pictures cannot use")), "{:?}", plan.notes);
     // On Windows there is a CUDA engine for pictures.
     let windows = card(true, "581.29", "8.9", false);
@@ -158,4 +158,24 @@ fn a_profile_saved_before_cuda_was_known_still_works() {
     assert!(!text.contains("generation"));
     let plan = plan(&Profile::from_json(&text).unwrap(), &catalog(), &Options::default());
     assert_eq!(plan.pick(Ability::Text).unwrap().placement, Placement::Gpu { devices: vec!["gpu0".into()] });
+}
+
+/// The reason for not using a card should lead its owner to the right place.
+#[test]
+fn the_reason_for_not_using_a_card_is_the_real_one() {
+    let notes = |p: &Profile| plan(p, &catalog(), &Options::default()).notes.join(" ");
+    let odd = notes(&card(false, "nvdriver-0.3", "6.1", false));
+    assert!(odd.contains("cannot read the version") && !odd.contains("too old"), "{odd}");
+
+    let mut unknown = card(false, "580.95.05", "6.1", false);
+    unknown.devices[0].cuda = None;
+    let unknown = notes(&unknown);
+    assert!(unknown.contains("generation of the chip") && !unknown.contains("graphics driver"), "{unknown}");
+
+    let mut hidden = card(false, "580.178.04", "6.1", false);
+    let mut second = Device { id: "gpu1".into(), name: "Hidden".into(), ..hidden.devices[0].clone() };
+    (second.apis, second.cuda, second.memory.usable_bytes) = (vec![], None, None);
+    hidden.devices.push(second);
+    let hidden = notes(&hidden);
+    assert!(hidden.contains("Hidden is not used, because NVIDIA's driver did not list it"), "{hidden}");
 }

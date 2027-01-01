@@ -29,6 +29,9 @@ test("files come from small to large and by ability", () => {
   assert.deepEqual(f.files(fit, "image").map((v) => v.id), ["p:bf16"]);
   assert.deepEqual(f.parts(by("b:q4_k_m")), { family: "Fam2", size: "4B", bits: "4" });
   assert.deepEqual(f.parts(by("c:q6_k_xl")), { family: "Big-One", size: "", bits: "6" });
+  const named = (name, label) => Object.values(f.parts({ model: { name }, label }));
+  assert.deepEqual(named("Muse Glimmer 1.5 30B", "ora-2.5bpw"), ["Muse Glimmer 1.5", "30B", "2.5"]);
+  assert.deepEqual(named("Qwen4 35B A3B", "iq4_xs"), ["Qwen4", "35B", "4"]);
 });
 
 test("a cell fits, is too slow, is too large or longer than the model reads", () => {
@@ -59,13 +62,18 @@ test("words say what is measured, estimated and unknown", () => {
   assert.match(f.cellWords(fit, by("b:q4_k_m"), 32768), /5\.00 GiB, recommended/);
   assert.match(f.cellWords(fit, by("c:q6_k_xl"), 8192), /does not fit, needs 201\.3 GiB, 194\.3 GiB too much/);
   assert.equal(f.tokenWords(262144), "256k");
-  assert.equal(f.short(288.9 * GIB), "289");
+  assert.deepEqual([288.9, 21.93, 9.96, 9.94].map((n) => f.short(n * GIB)), ["289", "22", "10", "9.9"]);
 });
 
 test("the sum is the need", () => {
   const s = f.sum(by("b:q4_k_m"), 32768);
   assert.equal(s.files + s.text + s.working, s.total);
   assert.equal(s.total, f.need(by("b:q4_k_m"), 32768));
+  // A part on the drive is no memory.
+  const v = by("b:q4_k_m");
+  const less = f.sum({ ...v, aside_bytes: GIB, base_bytes: v.base_bytes - GIB }, 32768);
+  assert.deepEqual([less.files, less.loaded, less.working], [s.files, s.files - GIB, s.working]);
+  assert.equal(less.loaded + less.text + less.working, less.total);
 });
 
 test("the edges of a shape", () => {

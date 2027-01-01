@@ -263,9 +263,9 @@ function start(c, work, body) {
 async function go(run, body) {
   const { c } = run;
   const idle = busy();
-  let [end, problem, type, timings, more] = [null, "", null, null, ""];
-  try {
-    end = await logic.chat("", run.messages, run.stop.signal, (piece) => {
+  let [end, problem, type, timings, more, thoughts] = [null, "", null, null, "", ""];
+  const ask = (messages, body) =>
+    logic.chat("", messages, run.stop.signal, (piece) => {
       run.first ??= performance.now();
       run.pieces += 1;
       more += piece;
@@ -276,6 +276,7 @@ async function go(run, body) {
       body,
       onThought(piece) {
         run.thoughts += 1;
+        thoughts += piece;
         if (run.m) run.m.thoughts = (run.m.thoughts ?? "") + piece;
         hear(c, "text");
       },
@@ -284,6 +285,12 @@ async function go(run, body) {
         timings = event.timings ?? timings;
       },
     });
+  try {
+    end = await ask(run.messages, body);
+    // Some models end in the middle of their thoughts. Asked once more, they answer.
+    if (end === "stop" && thoughts.trim() && !more.trim()) {
+      end = await ask(tree.afterThoughts(run.messages, thoughts), tree.goingOn(body));
+    }
   } catch (e) {
     problem = logic.errorWords(e);
     type = e.type;

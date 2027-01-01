@@ -1,7 +1,7 @@
 budget    57.60 GiB: 57.6 GiB of RAM, with room kept for other programs
 loaded    Together, 34.24 GiB to download
 text      qwen4-35b-a3b q4_k_m on cpu, 24.44 GiB, context 32768
-          passed over qwen4-35b-a3b q6_k: would write only about 7 tokens per second (estimate)
+          passed over glm-5.3-flash q4_k_xl: needs about 193.9 GiB
 vision    qwen4-35b-a3b q4_k_m on cpu, 24.44 GiB, context 32768
 image     sdxs-512 q8_0 on cpu, 1.01 GiB
           passed over flux.2-klein-4b q2_k: would take too long without a GPU

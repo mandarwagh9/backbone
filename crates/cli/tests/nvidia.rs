@@ -98,9 +98,9 @@ fn a_card_is_found_labelled_and_given_the_cuda_engine() {
     let r = Rehearsal::new("works", &[&llama::CUDA13, &diffusion::RELEASE, &diffusion::CUDA12]);
     let doctor = text(&r.run(&["doctor"], None));
     assert!(doctor.contains(CARD) && doctor.contains("driver 620.10, chip generation 8.9"), "{doctor}");
-    assert!(doctor.contains("never run on an NVIDIA card"), "{doctor}");
+    assert!(doctor.contains("run on two NVIDIA cards so far"), "{doctor}");
     let plan = text(&r.run(&["plan"], None));
-    assert!(plan.contains("experimental") && plan.contains("never run on an NVIDIA card"), "{plan}");
+    assert!(plan.contains("experimental") && plan.contains("run on two NVIDIA cards so far"), "{plan}");
 
     let answer = text(&r.run(&["run", "text", "hi"], Some(CARD)));
     assert!(answer.contains("hello"), "{answer}");

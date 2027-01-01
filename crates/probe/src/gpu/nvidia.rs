@@ -24,6 +24,16 @@ pub fn read() -> Result<Vec<NvidiaGpu>, String> {
     Ok(cards)
 }
 
+/// The memory in use on each card now, in the order of the cards.
+pub fn memory_used() -> Option<Vec<u64>> {
+    let mut command = Command::new("nvidia-smi");
+    command.args(["--query-gpu=memory.used", "--format=csv,noheader,nounits"]);
+    let out = isolate::run(&mut command, isolate::TIME_LIMIT).ok()?;
+    let used: Vec<u64> =
+        out.lines().filter_map(|l| l.trim().parse::<u64>().ok()?.checked_mul(1 << 20)).collect();
+    (!used.is_empty()).then_some(used)
+}
+
 fn add_generations(cards: &mut [NvidiaGpu], out: &str) {
     for (bus, generation) in out.lines().filter_map(|l| l.split_once(',')) {
         let (bus, generation) = (normal_bus(bus.trim()), generation.trim());

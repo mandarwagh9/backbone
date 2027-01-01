@@ -5,4 +5,4 @@ text      qwen3.5-4b q4_k_m on cpu, 5.39 GiB, context 32768
 vision    qwen3.5-4b q4_k_m on cpu, 5.39 GiB, context 32768
 image     sdxs-512 q8_0 on gpu0, 1.01 GiB, experimental
           passed over flux.2-klein-4b q2_k: needs about 3.8 GiB
-note      Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.
+note      Backbone has run on two NVIDIA cards so far, a GTX 1080 Ti and a Tesla T4. A model may fail to load, or be slower than it should.

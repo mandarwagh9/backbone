@@ -8,7 +8,7 @@ You may change your own copy as [LICENSE.md](LICENSE.md) allows. The rest of thi
 
 ## The most useful thing right now
 
-Backbone has never run on an NVIDIA card, an AMD card or a real Mac. If you have one, run `backbone check` and fill in the hardware report form.
+Backbone has run on two older NVIDIA cards, a GTX 1080 Ti and a Tesla T4, and never on a newer one, an AMD card or a real Mac. If you have one of these, run `backbone check` and fill in the hardware report form.
 
 ## Set up
 

@@ -76,6 +76,11 @@ def chat(port):
         box.press("Enter")
         answered(p)
         ok("an edited question gives a new branch", "What is a tree?" in p.inner_text("#view-chat"))
+        ask(p, "Please ponder this")
+        answered(p)
+        last = p.locator("#view-chat .turn").last
+        good = last.locator(".prose p").count() > 0 and last.locator("details.thoughts").is_visible()
+        ok("thoughts without an answer are followed by one", good, last.inner_text()[:200])
     with page(port, speed=1) as p:
         p.goto_view("chat")
         ask(p, "Write a long text")

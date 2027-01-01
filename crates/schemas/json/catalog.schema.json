@@ -96,6 +96,13 @@
         },
         "url": {
           "type": "string"
+        },
+        "usage_policy": {
+          "description": "Address of rules about what the model may be used for, when the publisher has some beside the\nlicence. People see it before the download.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -130,6 +137,10 @@
         "name": {
           "type": "string"
         },
+        "on_trial": {
+          "description": "Whether it is good and fast enough with Backbone is still to be found out. It is\noffered where it is better than the recommended model, and never recommended.",
+          "type": "boolean"
+        },
         "publisher": {
           "type": "string"
         },
@@ -142,6 +153,15 @@
         },
         "sizing": {
           "$ref": "#/$defs/Sizing"
+        },
+        "unasked_thoughts": {
+          "description": "Only for a model that thinks before every answer and cannot be told to leave it out: the most\ntokens of thoughts when nobody asked for any.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "variants": {
           "type": "array",
@@ -261,6 +281,46 @@
         "experts_used"
       ]
     },
+    "PublicTest": {
+      "description": "A test that others have run and published.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "other_files": {
+          "description": "For variants without points: what it says about other files of the same model. A sentence.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "description": "The points of exactly these files, by the id of the variant.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "read_on": {
+          "description": "ISO date. Such lists change.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "what": {
+          "description": "What was tested, as in \"coding and office tasks at the highest effort\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "what",
+        "read_on",
+        "url"
+      ]
+    },
     "Quality": {
       "description": "Backbone's own ordering. Higher is preferred when several models fit.",
       "type": "object",
@@ -273,6 +333,17 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "test": {
+          "description": "`None` when the rank is Backbone's own judgement and nothing else.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublicTest"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -387,6 +458,13 @@
           ],
           "default": null
         },
+        "no_better_than": {
+          "description": "A smaller file of the same model that did as well in tests, by its id. This one is then only used\nwhen somebody asks for it. `None` means that the larger file counts as the better one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "parts": {
           "description": "Only for mixture-of-experts models. For the others, every byte of the weights is in memory\nand is read for each token.",
           "anyOf": [
@@ -397,6 +475,12 @@
               "type": "null"
             }
           ]
+        },
+        "word_table_bytes": {
+          "description": "The table for reading words, for a model without experts. The engine reads it from RAM one row at a\ntime, also when the rest is on a graphics card. 0 when the same table is used for writing words.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [

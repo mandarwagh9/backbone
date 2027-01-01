@@ -183,6 +183,12 @@ export function bodyOf(c) {
   return body;
 }
 
+/** The messages for a model that thought and then wrote no answer. */
+export const afterThoughts = (messages, thoughts) => [...messages, { role: "assistant", content: "", reasoning_content: thoughts }];
+
+/** The request in which it writes the answer to these thoughts. */
+export const goingOn = ({ reasoning_effort, ...body }) => ({ ...body, add_generation_prompt: false, continue_final_message: "content" });
+
 /** What is not as usual in this conversation, in words. */
 export function differences({ settings: s }) {
   const out = [];

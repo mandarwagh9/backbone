@@ -224,10 +224,12 @@ mod tests {
             context_tokens: 4096,
             devices: vec!["Vulkan0".into()],
             expert_layers_in_ram: 30,
+            pictures_in_ram: false,
             expert_cache: false,
             table_on_drive: false,
             threads: None,
             parallel: 1,
+            always_thinks: None,
         };
         let cpu = apply(&planned, &Setup { threads: Some(4), ..Default::default() });
         assert!(cpu.devices.is_empty() && cpu.threads == Some(4) && cpu.context_tokens == 4096);
@@ -272,10 +274,12 @@ mod tests {
             context_tokens: 4096,
             devices: vec!["Vulkan0".into()],
             expert_layers_in_ram: 30,
+            pictures_in_ram: false,
             expert_cache: false,
             table_on_drive: false,
             threads: None,
             parallel: 1,
+            always_thinks: None,
         };
         let settings = if k(&free) == saved.0 { apply(&planned, &saved.1) } else { planned };
         assert_eq!(settings.devices, ["Vulkan0"], "the model leaves the graphics card");

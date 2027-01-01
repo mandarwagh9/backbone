@@ -61,7 +61,12 @@ fn summary(p: &Plan) -> String {
         let place = if k.placement == Placement::Cpu { "cpu" } else { "gpu" };
         let (need, ram, context) = (gb(k.memory_bytes), gb(k.ram_bytes), k.context_tokens.unwrap());
         let (model, file, layers) = (&k.model_id, &k.variant_id, k.expert_layers_in_ram);
-        writeln!(s, "offer     {model} {file} on {place}, {need}, context {context}, {layers} layers of experts in RAM with {ram}").unwrap();
+        let aside = match (layers, k.pictures_in_ram) {
+            (0, false) => String::new(),
+            (0, true) => format!(", the part for pictures in RAM with {ram}"),
+            _ => format!(", {layers} layers of experts in RAM with {ram}"),
+        };
+        writeln!(s, "offer     {model} {file} on {place}, {need}, context {context}{aside}").unwrap();
     }
     for n in &p.notes {
         writeln!(s, "note      {n}").unwrap();
@@ -323,10 +328,72 @@ fn memory_need_counts_files_cache_and_buffers() {
     assert_eq!(pools(&profile("laptop-core-ultra-5-125h")).len(), 2, "integrated GPU and CPU");
 }
 
+/// A card with this much memory of its own, in a computer with 32 GiB of RAM.
+fn card(gib: f64) -> Profile {
+    let mut p = profile("sim-gpu-12gb");
+    p.devices[0].memory.usable_bytes = Some((gib * (1u64 << 30) as f64) as u64);
+    p
+}
+
+/// Muse Glimmer: the larger files have been tested more often, and the part that reads pictures moves to
+/// the RAM only on a card that cannot hold it beside a long text.
+#[test]
+fn a_model_on_trial_is_offered_and_never_recommended() {
+    let c = catalog();
+    for (gib, file, pictures_in_ram) in [
+        (10.0, None, false),
+        (12.0, Some("ora-2.5bpw"), true),
+        (15.9, Some("iq3_s"), false),
+        (20.0, Some("iq3_s"), false),
+        (24.0, Some("q5_k_m"), false),
+        (31.8, Some("q5_k_m"), false),
+    ] {
+        let plan = plan(&card(gib), &c, &Options::default());
+        let offer = plan.offer.as_ref().filter(|p| p.model_id == "muse-glimmer-1.5-30b");
+        assert_eq!(offer.map(|p| p.variant_id.as_str()), file, "{gib} GiB");
+        let Some(k) = offer else { continue };
+        assert_eq!((k.pictures_in_ram, k.ram_bytes > 0), (pictures_in_ram, pictures_in_ram), "{gib} GiB");
+        assert_eq!((k.context_tokens, k.experimental), (Some(32_768), true), "{gib} GiB");
+        assert!(k.memory_bytes <= plan.budget.bytes, "{gib} GiB");
+        // "Better" needs both models in the test. The 9B is not in it.
+        let compared = !k.reason.contains("Qwen3.5 9B is not in the same public test");
+        let pick = plan.pick(Ability::Text).unwrap();
+        assert_eq!(compared, pick.model_id == "qwen4-35b-a3b", "{gib} GiB: {}", k.reason);
+    }
+    for (name, p) in profiles() {
+        let plan = plan(&p, &c, &Options::default());
+        assert!(plan.picks.iter().all(|k| !c.model(&k.model_id).unwrap().on_trial), "{name}");
+    }
+    // Alone in the catalog, as for somebody who names it, it runs as it was offered.
+    let mut only = c.clone();
+    only.models.retain(|m| m.on_trial || m.abilities.contains(&Ability::Image));
+    let (alone, all) =
+        (plan(&card(12.0), &only, &Options::default()), plan(&card(12.0), &c, &Options::default()));
+    let without_reason = |plan: Plan| plan.offer.map(|o| Pick { reason: String::new(), ..o });
+    assert!(!alone.pick(Ability::Text).unwrap().fits);
+    assert_eq!(without_reason(alone), without_reason(all));
+}
+
+/// Nobody gets a file of twice the size that did no better in tests.
+#[test]
+fn a_larger_file_that_is_no_better_is_left_alone() {
+    let c = catalog();
+    for (name, p) in profiles() {
+        for options in [Options::default(), Options { any_share: true, ..Default::default() }] {
+            let plan = plan(&p, &c, &options);
+            for k in plan.picks.iter().chain(&plan.offer) {
+                let variant = c.model(&k.model_id).unwrap().variant(&k.variant_id).unwrap();
+                assert_eq!(variant.no_better_than, None, "{name}: {}:{}", k.model_id, k.variant_id);
+            }
+        }
+    }
+}
+
 /// Computers with one card, from small to large. More memory never makes the split worse.
 #[test]
 fn an_offer_fits_on_every_computer() {
-    let c = catalog();
+    let mut c = catalog();
+    c.models.retain(|m| !m.on_trial);
     let mut p = profile("sim-gpu-12gb");
     let gib = |n: u64| n << 30;
     let mut seen = 0;
@@ -351,6 +418,11 @@ fn an_offer_fits_on_every_computer() {
             }
             assert!(k.memory_bytes <= gib(half_gibs) / 2, "{at}");
             assert!(k.ram_bytes <= gib(ram) / 2, "{at}");
+            if k.pictures_in_ram {
+                // A whole model beside them, for a computer without the RAM for a split one.
+                assert!(k.memory_bytes + k.ram_bytes >= language_bytes(m, v, context), "{at}");
+                continue;
+            }
             let parts = v.parts.as_ref().unwrap();
             assert!((1..=parts.expert_layers).contains(&k.expert_layers_in_ram), "{at}");
             // Nothing got lost between the card and the RAM.
@@ -368,8 +440,10 @@ fn an_offer_fits_on_every_computer() {
 /// A model that reads a table from the drive needs the rest of the RAM for it.
 #[test]
 fn on_shared_memory_such_a_model_is_only_recommended_up_to_half() {
+    let mut c = catalog();
+    c.models.retain(|m| !m.on_trial);
     for (name, recommended) in [("sim-cpu-only-64gb", true), ("sim-mac-m2-max-32gb", false)] {
-        let plan = plan(&profile(name), &catalog(), &Options::default());
+        let plan = plan(&profile(name), &c, &Options::default());
         let is_it = |p: &Pick| p.model_id == "qwen4-35b-a3b";
         assert_eq!(is_it(plan.pick(Ability::Text).unwrap()), recommended, "{name}");
         assert_eq!(plan.offer.as_ref().is_some_and(is_it), !recommended, "{name}");

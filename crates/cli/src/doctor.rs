@@ -98,7 +98,9 @@ fn notes(p: &Profile, live: &LiveState) -> Vec<String> {
             gib(live.ram_available_bytes)
         ));
     }
-    if p.devices.len() > 1 && p.devices.iter().filter(|d| d.kind == DeviceKind::Discrete).count() > 1 {
+    // A card that nothing can run on does not count.
+    let ready = p.devices.iter().filter(|d| d.kind == DeviceKind::Discrete && !d.apis.is_empty());
+    if ready.count() > 1 {
         notes.push(
             "Support for several GPUs is experimental and has never been tested on real hardware.".into(),
         );

@@ -41,7 +41,7 @@ fn variant(id: &str, files: &[&str]) -> Variant {
             sha256: String::new(),
         }
     };
-    Variant { id: id.into(), files: files.iter().map(file).collect(), load_tested: None, parts: None }
+    Variant { id: id.into(), files: files.iter().map(file).collect(), ..Default::default() }
 }
 
 fn write(path: &Path, text: &str) {

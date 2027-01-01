@@ -195,10 +195,12 @@ fn the_time_limit_for_loading_holds() {
         context_tokens: 4096,
         devices: vec![],
         expert_layers_in_ram: 0,
+        pictures_in_ram: false,
         expert_cache: false,
         table_on_drive: false,
         threads: None,
         parallel: 1,
+        always_thinks: None,
     };
     let log = env::temp_dir().join(format!("backbone-review-{}.log", std::process::id()));
     let (copy, its_log) = (program.clone(), log.clone());

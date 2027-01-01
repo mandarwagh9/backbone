@@ -3,7 +3,7 @@
 use crate::{Ability, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
@@ -28,6 +28,14 @@ pub struct Model {
     pub engine: EngineKind,
     pub sizing: Sizing,
     pub quality: Quality,
+    /// Only for a model that thinks before every answer and cannot be told to leave it out: the most
+    /// tokens of thoughts when nobody asked for any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unasked_thoughts: Option<u32>,
+    /// Whether it is good and fast enough with Backbone is still to be found out. It is
+    /// offered where it is better than the recommended model, and never recommended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_trial: bool,
     /// ISO date the entry was added.
     pub added: String,
     /// ISO date after which the entry should be looked at again.
@@ -41,6 +49,10 @@ pub struct Licence {
     pub id: String,
     pub commercial_use: CommercialUse,
     pub url: String,
+    /// Address of rules about what the model may be used for, when the publisher has some beside the
+    /// licence. People see it before the download.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_policy: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -89,9 +101,46 @@ pub struct Quality {
     pub rank: u32,
     /// Where the rank comes from. Must say so when it is an editorial judgement.
     pub basis: String,
+    /// `None` when the rank is Backbone's own judgement and nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<PublicTest>,
 }
 
+/// A test that others have run and published.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PublicTest {
+    pub name: String,
+    /// What was tested, as in "coding and office tasks at the highest effort".
+    pub what: String,
+    /// ISO date. Such lists change.
+    pub read_on: String,
+    pub url: String,
+    /// The points of exactly these files, by the id of the variant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub points: BTreeMap<String, String>,
+    /// For variants without points: what it says about other files of the same model. A sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_files: Option<String>,
+}
+
+impl Quality {
+    /// What the place of a model among the others rests on.
+    pub fn grounds(&self, variant: &str) -> String {
+        let Some(t) = &self.test else {
+            return "Its place among the models is Backbone's own judgement, from size and generation. It is \
+                    no benchmark."
+                .into();
+        };
+        let list = format!("the {} ({}, read on {})", t.name, t.what, t.read_on);
+        match (t.points.get(variant), &t.other_files) {
+            (Some(points), _) => format!("{points} points in {list}."),
+            (None, Some(others)) => format!("This file is not in {list}. {others}"),
+            (None, None) => format!("This file is not in {list}."),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Variant {
     /// Unique within the model, for example `q4_k_m`.
     pub id: String,
@@ -101,6 +150,14 @@ pub struct Variant {
     /// has run it yet, and users are told so.
     #[serde(default)]
     pub load_tested: Option<String>,
+    /// A smaller file of the same model that did as well in tests, by its id. This one is then only used
+    /// when somebody asks for it. `None` means that the larger file counts as the better one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_better_than: Option<String>,
+    /// The table for reading words, for a model without experts. The engine reads it from RAM one row at a
+    /// time, also when the rest is on a graphics card. 0 when the same table is used for writing words.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub word_table_bytes: u64,
     /// Only for mixture-of-experts models. For the others, every byte of the weights is in memory
     /// and is read for each token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,6 +184,10 @@ pub struct Parts {
     pub experts_used: u32,
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
 impl Model {
     pub fn variant(&self, id: &str) -> Option<&Variant> {
         self.variants.iter().find(|v| v.id == id)
@@ -148,9 +209,14 @@ impl Variant {
         self.total_bytes().saturating_sub(left_out)
     }
 
+    /// The part of them that stays in RAM when the rest is on a graphics card.
+    pub fn always_in_ram(&self) -> u64 {
+        self.parts.as_ref().map_or(self.word_table_bytes, |p| p.embedding_bytes)
+    }
+
     /// Bytes of weights that are read to write one token.
     pub fn read_per_token(&self) -> u64 {
-        let Some(p) = &self.parts else { return self.weights() };
+        let Some(p) = &self.parts else { return self.weights().saturating_sub(self.word_table_bytes) };
         let some = [p.on_drive_bytes, p.unused_bytes, p.embedding_bytes, p.expert_bytes];
         let always = some.iter().fold(self.weights(), |left, b| left.saturating_sub(*b));
         always + p.used(p.expert_bytes)
@@ -219,6 +285,9 @@ impl Catalog {
             if m.variants.is_empty() {
                 bad("no variants".into());
             }
+            if m.unasked_thoughts == Some(0) {
+                bad("a model that always thinks needs some tokens for it".into());
+            }
             let makes_images = m.abilities.contains(&Ability::Image);
             let is_diffusion = matches!(m.sizing, Sizing::Diffusion { .. });
             if makes_images != is_diffusion {
@@ -227,6 +296,19 @@ impl Catalog {
             for (label, date) in [("added", &m.added), ("review_by", &m.review_by)] {
                 if !is_iso_date(date) {
                     bad(format!("{label} is not a YYYY-MM-DD date: {date}"));
+                }
+            }
+            if m.licence.usage_policy.as_ref().is_some_and(|url| !url.starts_with("https://")) {
+                bad("the usage policy is not an https address".into());
+            }
+            if let Some(t) = &m.quality.test {
+                if !t.url.starts_with("https://") || !is_iso_date(&t.read_on) {
+                    bad("the public test needs an https address and a YYYY-MM-DD date".into());
+                }
+                for (id, points) in &t.points {
+                    if m.variant(id).is_none() || points.parse::<f64>().is_err() {
+                        bad(format!("the public test has no number for a variant {id}"));
+                    }
                 }
             }
             let mut variant_ids = HashSet::new();
@@ -245,6 +327,16 @@ impl Catalog {
                     && v.file(FileRole::VisionProjector).is_none()
                 {
                     bad(format!("variant {} needs a vision projector", v.id));
+                }
+                if let Some(other) = &v.no_better_than {
+                    // A smaller one fits wherever this one does, so nobody is left without a model.
+                    let found = m.variant(other).filter(|o| o.no_better_than.is_none());
+                    if found.is_none_or(|o| o.total_bytes() >= v.total_bytes()) {
+                        bad(format!("variant {} names no smaller file that is as good", v.id));
+                    }
+                }
+                if v.word_table_bytes >= v.weights().max(1) || (v.parts.is_some() && v.word_table_bytes > 0) {
+                    bad(format!("the table of words of variant {} is not right", v.id));
                 }
                 if let Some(p) = &v.parts {
                     let sum = [p.on_drive_bytes, p.unused_bytes, p.embedding_bytes, p.expert_bytes]

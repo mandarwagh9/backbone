@@ -76,10 +76,13 @@ fn catalog() -> Catalog {
                 id: "Apache-2.0".into(),
                 commercial_use: CommercialUse::Yes,
                 url: "https://example.com".into(),
+                usage_policy: None,
             },
             engine: EngineKind::LlamaCpp,
             sizing: Sizing::Language { max_context_tokens: 4096, kv_bytes_per_token: 100, overhead_bytes: 5 },
-            quality: Quality { rank: 1, basis: "test".into() },
+            quality: Quality { rank: 1, basis: "test".into(), test: None },
+            unasked_thoughts: None,
+            on_trial: false,
             added: "2026-12-22".into(),
             review_by: "2027-03-22".into(),
             variants: vec![Variant {
@@ -88,8 +91,7 @@ fn catalog() -> Catalog {
                     file(FileRole::Weights, "model.gguf"),
                     file(FileRole::VisionProjector, "sub/mmproj.gguf"),
                 ],
-                load_tested: None,
-                parts: None,
+                ..Default::default()
             }],
         }],
     }
@@ -99,7 +101,7 @@ fn plan() -> Plan {
     Plan {
         schema: Plan::SCHEMA.into(),
         simulated: true,
-        budget: Budget { bytes: 7 << 30, explanation: "test".into() },
+        budget: Budget { bytes: 7 << 30, explanation: "test".into(), on_cards: true },
         picks: vec![Pick {
             ability: Ability::Text,
             model_id: "test-model".into(),
@@ -109,6 +111,7 @@ fn plan() -> Plan {
             fits: true,
             memory_bytes: 25,
             expert_layers_in_ram: 0,
+            pictures_in_ram: false,
             ram_bytes: 0,
             context_tokens: Some(4096),
             reason: "It fits.".into(),

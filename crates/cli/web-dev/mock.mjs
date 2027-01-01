@@ -469,11 +469,17 @@ function backbone(port) {
     const chunk = (delta, finish_reason = null, more = {}) => events({ id: "chatcmpl-1", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: x.id, system_fingerprint: "b13603-stand-in", choices: [{ index: 0, delta, finish_reason }], ...more });
     await sleep(500 / s.speed);
     chunk({ role: "assistant", content: null });
-    const thoughts = body.reasoning_effort ? `The question is: ${asked} It asks for a short answer. I know this, so I can write it down.`.match(/\s*\S+/g) : [];
+    // Some models end in the middle of their thoughts. The page then asks for the answer to them.
+    const ponders = /\bponder\b/.test(JSON.stringify(body.messages)) && !body.continue_final_message;
+    const thoughts = body.reasoning_effort || ponders ? `The question is: ${asked} It asks for a short answer. I know this, so I can write it down.`.match(/\s*\S+/g) : [];
     for (const word of thoughts) {
       if (gone()) return;
       chunk({ reasoning_content: word });
       await sleep(1000 / rate);
+    }
+    if (ponders) {
+      chunk({}, "stop", { timings });
+      return response.end("data: [DONE]\n\n");
     }
     if (tool) chunk({ tool_calls: [{ index: 0, ...call }] });
     for (let i = 0; i < count && !gone(); i++) {

@@ -3,6 +3,7 @@
 //! drop without a word, fetch from the internet or send in the wrong order.
 
 use super::{Failure, incoming, read};
+use backbone_engines::llama::Thinking;
 use backbone_schemas::Ability;
 use serde_json::{Value, json};
 
@@ -13,6 +14,16 @@ pub enum Form {
     Messages,
     /// How many tokens a request for [`Form::Messages`] has.
     Count,
+}
+
+/// A request of Backbone itself, whose limit is meant for the answer alone.
+pub fn fit_own(body: &Value, model: &Thinking) -> Value {
+    let mut body = body.clone();
+    if let Some(limit) = body["max_tokens"].as_u64() {
+        body["max_tokens"] = model.room_for(limit.try_into().unwrap_or(u32::MAX)).into();
+    }
+    Form::Chat.fit_thoughts(&mut body, model);
+    body
 }
 
 impl Form {
@@ -65,12 +76,6 @@ impl Form {
             return Err(Failure(400, "Backbone does not take extra_params".into()));
         }
         self.join_instructions(&mut body);
-        if self.wants_thoughts(&body) && body["chat_template_kwargs"]["enable_thinking"].is_null() {
-            if !body["chat_template_kwargs"].is_object() {
-                body["chat_template_kwargs"] = json!({});
-            }
-            body["chat_template_kwargs"]["enable_thinking"] = true.into();
-        }
         Ok((body, if parts.has_pictures { Ability::Vision } else { Ability::Text }))
     }
 
@@ -101,16 +106,63 @@ impl Form {
         }
     }
 
-    /// Whether the model should think before it answers. It does not when nobody asks for it.
-    fn wants_thoughts(self, body: &Value) -> bool {
-        let effort = match self {
-            Form::Chat => &body["reasoning_effort"],
-            Form::Responses => &body["reasoning"]["effort"],
+    /// The level of effort that a program wants for thoughts. `None` when it does not ask for any.
+    fn wanted(self, body: &Value, model: &Thinking) -> Option<String> {
+        let level = |at: &Value| at.as_str().map(String::from);
+        match self {
+            Form::Chat => level(&body["reasoning_effort"]),
+            Form::Responses => level(&body["reasoning"]["effort"]),
             Form::Messages | Form::Count => {
-                return matches!(body["thinking"]["type"].as_str(), Some("enabled" | "adaptive"));
+                let asked = matches!(body["thinking"]["type"].as_str(), Some("enabled" | "adaptive"));
+                let given = level(&body["output_config"]["effort"]);
+                // Without a word about it, a model that always thinks would take its highest level.
+                let usual = || if model.always.is_some() { "medium" } else { "" }.to_string();
+                asked.then(|| given.unwrap_or_else(usual))
             }
+        }
+    }
+
+    /// Asks the loaded model for thoughts in the way that it understands. A model that can do without
+    /// does not think when nobody asks for it.
+    pub fn fit_thoughts(self, body: &mut Value, model: &Thinking) {
+        let wanted = self.wanted(body, model);
+        let limits = ["max_tokens", "max_completion_tokens", "max_output_tokens"];
+        let limit = limits.iter().find_map(|l| body[*l].as_u64()).map(|l| l.try_into().unwrap_or(u32::MAX));
+        let effort = model.effort(wanted.as_deref(), limit);
+        if effort.thinks && body["chat_template_kwargs"]["enable_thinking"].is_null() {
+            if !body["chat_template_kwargs"].is_object() {
+                body["chat_template_kwargs"] = json!({});
+            }
+            body["chat_template_kwargs"]["enable_thinking"] = true.into();
+        }
+        // "none" is a word that the engine itself understands.
+        let silent = wanted.filter(|w| !effort.thinks && ["none", "off"].contains(&w.as_str()));
+        let level = effort.level.filter(|l| !l.is_empty()).or(silent);
+        let (outer, inner) = match self {
+            Form::Chat => ("reasoning_effort", None),
+            Form::Responses => ("reasoning", Some("effort")),
+            Form::Messages | Form::Count => ("output_config", Some("effort")),
         };
-        effort.as_str().is_some_and(|e| !["none", "off", "minimal"].contains(&e))
+        match (inner, level) {
+            (None, Some(level)) => body[outer] = level.into(),
+            (None, None) => _ = body.as_object_mut().map(|b| b.remove(outer)),
+            (Some(inner), Some(level)) => {
+                if !body[outer].is_object() {
+                    body[outer] = json!({});
+                }
+                body[outer][inner] = level.into();
+            }
+            (Some(inner), None) => {
+                let there = body.get_mut(outer).and_then(Value::as_object_mut);
+                there.and_then(|o| o.remove(inner));
+            }
+        }
+        let Some(most) = effort.most_tokens else { return };
+        if self.of_anthropic() {
+            body["thinking"] = json!({ "type": "enabled", "budget_tokens": most });
+        } else if body["reasoning_budget_tokens"].is_null() && body["thinking_budget_tokens"].is_null() {
+            body["thinking_budget_tokens"] = most.into();
+        }
     }
 
     /// An error in the form that the program expects. `body` is one in OpenAI's form.
@@ -409,12 +461,85 @@ mod tests {
         assert_eq!(body["input"].as_array().unwrap().len(), 2);
     }
 
+    fn fitted(form: Form, mut body: Value, model: &Thinking) -> Value {
+        body["messages"] = json!([{ "role": "user", "content": "hi" }]);
+        body["input"] = "hi".into();
+        let (mut body, _) = ask(form, body).unwrap();
+        form.fit_thoughts(&mut body, model);
+        body
+    }
+
+    #[test]
+    fn a_model_gets_a_level_that_it_knows() {
+        let levels = ["low", "high", "xhigh"].map(String::from).to_vec();
+        let usual = Thinking { levels, always: None };
+        let chat = |body| fitted(Form::Chat, body, &usual);
+        assert_eq!(chat(json!({ "reasoning_effort": "medium" }))["reasoning_effort"], "high");
+        assert_eq!(chat(json!({ "reasoning_effort": "low" }))["reasoning_effort"], "low");
+        // The engine understands the first of these, and refuses the second for this model.
+        assert_eq!(chat(json!({ "reasoning_effort": "none" }))["reasoning_effort"], "none");
+        assert!(chat(json!({ "reasoning_effort": "minimal" })).get("reasoning_effort").is_none());
+        let body = fitted(
+            Form::Responses,
+            json!({ "reasoning": { "effort": "medium", "summary": "auto" } }),
+            &usual,
+        );
+        assert_eq!(body["reasoning"], json!({ "effort": "high", "summary": "auto" }));
+        let message = |thinking: &str| {
+            let wish = json!({ "thinking": { "type": thinking }, "output_config": { "effort": "medium" } });
+            fitted(Form::Messages, wish, &usual)["output_config"].clone()
+        };
+        assert_eq!(message("adaptive"), json!({ "effort": "high" }));
+        assert_eq!(message("disabled"), json!({}), "this model takes no level without thoughts");
+    }
+
+    #[test]
+    fn a_model_that_always_thinks_is_told_to_be_brief() {
+        let levels = ["low", "medium", "high", "xhigh"].map(String::from).to_vec();
+        let always = Thinking { levels, always: Some(2048) };
+        for wish in
+            [json!({}), json!({ "reasoning_effort": "none" }), json!({ "reasoning_effort": "minimal" })]
+        {
+            let body = fitted(Form::Chat, wish, &always);
+            assert_eq!(
+                (&body["reasoning_effort"], &body["thinking_budget_tokens"]),
+                (&json!("low"), &json!(2048))
+            );
+        }
+        let body = fitted(Form::Responses, json!({}), &always);
+        assert_eq!(body["reasoning"]["effort"], "low");
+        assert_eq!(body["thinking_budget_tokens"], 2048);
+        let body = fitted(Form::Messages, json!({}), &always);
+        assert_eq!(body["output_config"]["effort"], "low");
+        assert_eq!(body["thinking"], json!({ "type": "enabled", "budget_tokens": 2048 }));
+
+        // Half of a short answer is for the answer itself. Backbone's own limits are for the answer alone.
+        let short = fitted(Form::Chat, json!({ "max_tokens": 60 }), &always);
+        assert_eq!((&short["max_tokens"], &short["thinking_budget_tokens"]), (&json!(60), &json!(30)));
+        let own = fit_own(&json!({ "messages": [], "max_tokens": 512 }), &always);
+        assert_eq!((&own["max_tokens"], &own["thinking_budget_tokens"]), (&json!(1024), &json!(512)));
+        assert_eq!(
+            fit_own(&json!({ "max_tokens": 512 }), &Thinking::default()),
+            json!({ "max_tokens": 512 })
+        );
+
+        // Who asks gets what was asked for, and may set a limit.
+        let body = fitted(Form::Chat, json!({ "reasoning_effort": "high" }), &always);
+        assert!(body["reasoning_effort"] == "high" && body.get("thinking_budget_tokens").is_none());
+        let body = fitted(Form::Chat, json!({ "thinking_budget_tokens": 100 }), &always);
+        assert_eq!(body["thinking_budget_tokens"], 100);
+        let own = json!({ "thinking": { "type": "enabled", "budget_tokens": 5000 } });
+        let body = fitted(Form::Messages, own, &always);
+        assert_eq!(
+            (&body["output_config"]["effort"], &body["thinking"]["budget_tokens"]),
+            (&json!("medium"), &json!(5000))
+        );
+    }
+
     #[test]
     fn a_model_thinks_when_it_is_asked_to() {
-        let thinks = |form, mut body: Value| {
-            body["messages"] = json!([{ "role": "user", "content": "hi" }]);
-            body["input"] = "hi".into();
-            ask(form, body).unwrap().0["chat_template_kwargs"]["enable_thinking"].clone()
+        let thinks = |form, body: Value| {
+            fitted(form, body, &Thinking::default())["chat_template_kwargs"]["enable_thinking"].clone()
         };
         let yes = Value::Bool(true);
         assert_eq!(thinks(Form::Chat, json!({ "reasoning_effort": "low" })), yes);

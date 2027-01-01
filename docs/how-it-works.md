@@ -27,7 +27,7 @@ GPU gpu0: Intel(R) Arc(TM) Graphics
 
 Small computers keep less back. On the laptop this is 8.90 - 1 - 0.75 = 7.15 GiB.
 
-**3. How much does a model need?** Files + cache per token x tokens + working memory. For Qwen3.5 4B `q4_k_m` with 32,768 tokens that is 3.18 + 1.12 + 1.09 = 5.39 GiB. The cache per token comes from each model's `config.json`, with 4 KiB more that the engine needs for every token. The engine's own count confirms the sums for the six Qwen models at 8k, 32k and 128k tokens, and the working memory of the three smallest, SDXS and FLUX.2 klein was measured. The second file of Qwen4 35B A3B does not count, because the engine reads that table from the drive. [The catalog](../catalog/README.md) says where each number comes from.
+**3. How much does a model need?** Files + cache per token x tokens + working memory. For Qwen3.5 4B `q4_k_m` with 32,768 tokens that is 3.18 + 1.12 + 1.09 = 5.39 GiB. The cache per token comes from each model's `config.json`, with 4 KiB more that the engine needs for every token. The engine's own count confirms the sums for the six Qwen models at 8k, 32k and 128k tokens, and the working memory of the three smallest, SDXS and FLUX.2 klein was measured. The second file of Qwen4 35B A3B does not count, because the engine reads that table from the drive. On a graphics card with memory of its own, the table for reading words does not count either: the engine keeps it in RAM (0.5 to 2.5 GiB for the models from 9B up). [The catalog](../catalog/README.md) says where each number comes from.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../design/models-phone-dark.svg">
@@ -40,9 +40,9 @@ Five sizes of Qwen in that laptop. Solid is memory in use, and the hole stays fr
 
 **4. Is it fast enough?** On a processor or a GPU that shares RAM, a model has to reach about 8 tokens per second. The guess is 26 GB/s divided by the bytes that are read per token, and for mixture-of-experts models only the active part counts. Apple's chips have their own numbers, taken from [llama.cpp's list](https://github.com/ggml-org/llama.cpp/discussions/4167). A model that fits in a graphics card's own memory is not checked for speed.
 
-**5. Which one wins?** The best model that fits with 8k tokens, then the longest text up to 32k. A more precise file of the same model has to fit with 32k. Where memory is left over, the text may be longer, up to 128k: always on a graphics card with memory of its own, and in shared memory while the model takes at most half of the room. `--context TOKENS` sets the length yourself, and then only models that fit with it count. A better picture model is worth taking turns for, and a more precise file of the same one is not. "Best" is an [editorial ranking](../catalog/README.md#what-the-numbers-are-worth) by size and generation. Backbone has not benchmarked the models.
+**5. Which one wins?** The best model that fits with 8k tokens, then the longest text up to 32k. A more precise file of the same model has to fit with 32k. One that did no better in public tests than a smaller file is never chosen: for Qwen4 35B A3B these are `q6_k` and `q8_0`. Where memory is left over, the text may be longer, up to 128k: always on a graphics card with memory of its own, and in shared memory while the model takes at most half of the room. `--context TOKENS` sets the length yourself, and then only models that fit with it count. A better picture model is worth taking turns for, and a more precise file of the same one is not. "Best" is an [editorial ranking](../catalog/README.md#what-the-numbers-are-worth) by size and generation, and for Muse Glimmer a public leaderboard. Backbone has not benchmarked the models. It names the points, the date and the address of a public test where it knows one.
 
-**6. Is there a better one with a catch?** A mixture-of-experts model can keep some of its experts in RAM. When such a model is better than the pick and fits in this way, Backbone shows it under "Also possible", with the number of layers and the RAM they take. It never becomes the pick by itself, because no maker of Backbone has run it like that on a graphics card.
+**6. Is there a better one with a catch?** A mixture-of-experts model can keep some of its experts in RAM. A model without experts can keep the part that reads pictures in RAM, where it is slower. And a new model can be better in public tests and still have to prove itself with Backbone. When such a model is better than the pick and fits, Backbone shows it under "Also possible", with what stays in RAM. It never becomes the pick by itself. A run on a real computer has to show first that it answers well and is fast enough.
 
 Before it loads a model, Backbone looks at the memory that is free at that moment. If other programs hold too much, it takes a smaller model that you have, and says so.
 
@@ -52,7 +52,7 @@ Before it loads a model, Backbone looks at the memory that is free at that momen
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="../design/computers-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="../design/computers-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="../design/computers-dark.svg">
-  <img src="../design/computers-light.svg" alt="The laptop and a simulated computer with four graphics cards, on one scale. GLM-5.3-Flash uses 283.2 GiB on the four cards, and 76.3 GiB stay free. 525.9 GiB are not used for models.">
+  <img src="../design/computers-light.svg" alt="The laptop and a simulated computer with four graphics cards, on one scale. GLM-5.3-Flash uses 293.5 GiB on the four cards, and 65.9 GiB stay free. 525.9 GiB are not used for models.">
 </picture>
 
 The laptop and a simulated computer with four cards, on one scale. Solid is memory in use, and the hole stays free. Each card is separate memory, so each has its own hole.

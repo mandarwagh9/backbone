@@ -1,6 +1,6 @@
 //! What fits: every language model against the length of text it can work with.
 
-use crate::{candidates, language_bytes};
+use crate::{candidates, need};
 use backbone_schemas::*;
 
 /// Text lengths to show, in tokens. Each is twice the one before.
@@ -17,8 +17,8 @@ pub struct Column<'a> {
     pub picked: Option<usize>,
 }
 
-/// One column for each file of each model, smallest first, up to the first one after the largest
-/// that fits. Only memory counts here: a model that fits can still be too slow.
+/// One column for each file that fits, from the simplest model to the best, and then the next better one.
+/// Only memory counts here: a model that fits can still be too slow.
 pub fn what_fits<'a>(plan: &Plan, catalog: &'a Catalog) -> Vec<Column<'a>> {
     let pick = plan.pick(Ability::Text).filter(|p| p.fits);
     let mut all: Vec<Column> = candidates(catalog, Ability::Text)
@@ -31,7 +31,7 @@ pub fn what_fits<'a>(plan: &Plan, catalog: &'a Catalog) -> Vec<Column<'a>> {
                 model,
                 variant,
                 cells: LENGTHS.map(|n| {
-                    let bytes = language_bytes(model, variant, n);
+                    let bytes = need(model, variant, n, plan.budget.on_cards);
                     (bytes <= plan.budget.bytes && n <= max_context_tokens).then_some(bytes)
                 }),
                 picked: here.and_then(|p| LENGTHS.iter().position(|n| Some(*n) == p.context_tokens)),
@@ -39,7 +39,7 @@ pub fn what_fits<'a>(plan: &Plan, catalog: &'a Catalog) -> Vec<Column<'a>> {
         })
         .collect();
     all.sort_by_key(|c| (c.model.quality.rank, c.variant.total_bytes()));
-    let last = all.iter().rposition(|c| c.cells[0].is_some());
-    all.truncate(last.map_or(0, |i| i + 2));
-    all
+    let Some(last) = all.iter().rposition(|c| c.cells[0].is_some()) else { return Vec::new() };
+    let keep = |(i, c): (usize, Column<'a>)| (c.cells[0].is_some() || i == last + 1).then_some(c);
+    all.into_iter().enumerate().filter_map(keep).collect()
 }

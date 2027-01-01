@@ -125,9 +125,25 @@ pub fn api(p: &Profile, ability: Ability) -> Api {
     if memory(&best) == 0 { Api::Vulkan } else { best }
 }
 
-/// Shown wherever a model is planned for an NVIDIA card.
-pub const NEVER_ON_NVIDIA: &str =
-    "Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.";
+/// Shown wherever a model is planned for an NVIDIA card. The one run was on 30 December 2026.
+pub const NEW_ON_NVIDIA: &str = "Backbone has run on two NVIDIA cards so far, a GTX 1080 Ti and a Tesla T4. A model may fail to load, or be slower than it should.";
+
+/// Why a card that offers no interface for the engines is not used.
+pub fn why_not_ready(d: &Device, p: &Profile) -> String {
+    let name = &d.name;
+    let listed = |d: &Device| d.apis.iter().any(|a| a == "cuda");
+    match d.vendor {
+        Vendor::Nvidia if listed(d) => format!(
+            "{name} is not used yet, because its driver offers no Vulkan, and for CUDA Backbone needs the generation of the chip, which it did not get. A newer NVIDIA driver changes that, unless BACKBONE_NO_CUDA is set."
+        ),
+        Vendor::Nvidia if p.devices.iter().any(listed) => format!(
+            "{name} is not used, because NVIDIA's driver did not list it. It may be hidden on purpose, belong to a virtual machine, or be too old for this driver."
+        ),
+        _ => format!(
+            "{name} is not used yet, because its driver does not offer Vulkan, which the engines run on. A graphics driver with Vulkan changes that."
+        ),
+    }
+}
 
 /// What the owner of NVIDIA cards should know, with the label first.
 pub fn nvidia_notes(p: &Profile) -> Vec<String> {
@@ -141,7 +157,7 @@ pub fn nvidia_notes(p: &Profile) -> Vec<String> {
     for d in p.devices.iter().filter(|d| d.vendor == Vendor::Nvidia) {
         let name = &d.name;
         if usable(d, p, Ability::Text) {
-            add(NEVER_ON_NVIDIA.into());
+            add(NEW_ON_NVIDIA.into());
             if !usable(d, p, Ability::Image) {
                 add(format!(
                     "Pictures cannot use {name} here, because the engine for them needs Vulkan, and the driver does not offer it. NVIDIA's full graphics driver includes Vulkan. Drivers installed only for computing often leave it out."
@@ -159,12 +175,19 @@ pub fn nvidia_notes(p: &Profile) -> Vec<String> {
                     "{name} is not used, because no single engine works with all graphics cards in this computer, and the other cards have more memory."
                 )
             }
-            Some((major, minor)) => format!(
-                "{name} is not used yet, because its driver {} is too old for the engines. A newer NVIDIA driver, from {} on, changes that.",
-                cuda.driver,
+            Some((major, minor)) => {
                 // In whole numbers, which is how NVIDIA names its drivers.
-                if minor == 0 { major } else { major + 1 }
-            ),
+                let from = if minor == 0 { major } else { major + 1 };
+                let driver = &cuda.driver;
+                match number(driver) {
+                    Some(_) => format!(
+                        "{name} is not used yet, because its driver {driver} is too old for the engines. A newer NVIDIA driver, from {from} on, changes that."
+                    ),
+                    None => format!(
+                        "{name} is not used, because Backbone cannot read the version of its driver, {driver:?}. The engines need {from} or newer."
+                    ),
+                }
+            }
             None if p.os.glibc_before(CUDA_GLIBC) => format!(
                 "{name} is not used, because the engines for it need a newer Linux, with glibc 2.38 as in Ubuntu 24.04 and Debian 13, and its driver does not offer Vulkan."
             ),

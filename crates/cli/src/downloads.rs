@@ -284,6 +284,7 @@ pub fn offers(catalog: &Catalog, store: &Store, plan: &Plan, profile: &Profile) 
             "publisher": model.publisher,
             "licence": model.licence.id,
             "licence_url": model.licence.url,
+            "usage_policy": model.licence.usage_policy,
             "bytes": variant.total_bytes(),
             "missing_bytes": store.missing_bytes(variant),
             "engine_bytes": engine::for_model(profile, catalog, model, variant).missing_bytes(&paths::engines()),

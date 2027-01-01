@@ -2,7 +2,7 @@
 //! write nothing, or one sign over and over. That comes from the driver, the card or the model, so each
 //! combination is asked one question before it is used, and what passed is remembered.
 
-use crate::paths;
+use crate::{paths, progress};
 use backbone_engines::{Release, llama};
 use backbone_schemas::{Pick, Placement, Profile};
 use backbone_tuner::{Records, key};
@@ -61,10 +61,15 @@ pub fn check(
     if Records::<bool>::load(&file).get(&key) == Some(&true) {
         return Ok(());
     }
-    let reply = server.chat(&[json!({ "role": "user", "content": QUESTION })], Some(LONGEST), &mut |_| {})?;
-    if makes_no_sense(&reply.text) {
+    // A CUDA engine prepares its code for an older card now. On a Tesla T4 that took up to 169 seconds.
+    progress::say("First use here: one short question as a test. On some graphics cards this takes minutes.");
+    let limit = server.thinking().room_for(LONGEST);
+    let reply = server.chat(&[json!({ "role": "user", "content": QUESTION })], Some(limit), &mut |_| {})?;
+    // A model that always thinks may not have come to its answer.
+    let wrote = if reply.text.trim().is_empty() { &reply.thoughts } else { &reply.text };
+    if makes_no_sense(wrote) {
         locked(&GARBLED).push((name(pick), on_card));
-        let got = match reply.text.trim() {
+        let got = match wrote.trim() {
             "" => "an empty answer".to_string(),
             text => format!("only {:?}", text.chars().take(12).collect::<String>()),
         };

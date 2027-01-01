@@ -2,14 +2,12 @@
 
 import { announce, confirm, fill, h, logic, poll, state, tell } from "/core.mjs";
 import * as f from "/models-fit.mjs";
-import { sentence } from "/models-table.mjs";
+import { grounds, outside, sentence } from "/models-table.mjs";
 
 /** What went wrong with a file, by its id, until it is tried again. */
 const problems = new Map();
 /** Files that a request is on its way for. */
 const asking = new Set();
-
-const outside = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 
 /** Runs a request for a file, and shows its problem beside the file. */
 async function run(v, act) {
@@ -96,6 +94,12 @@ export function action(page, box, v, { main = false, remover = true } = {}) {
   if (line.textContent !== left) line.textContent = left;
 }
 
+/** Who made a model, and on what terms. People see it before the download. */
+const terms = (m) => [
+  `By ${m.publisher}. `, outside(m.licence_url, `Licence ${m.licence}`),
+  m.usage_policy && [`. ${m.publisher} also has `, outside(m.usage_policy, "rules for its use"), "."],
+];
+
 /** The three recommendations. Text and pictures are often read by the same model, so it is said once. */
 export function picks(page) {
   const element = h("div", { class: "picks" });
@@ -123,6 +127,7 @@ export function picks(page) {
       h("p", {}, p.reason, abilities.length > 1 ? " It reads pictures too, so there is no second download." : "", text,
         ` ${sentence(f.speedWords(v))}`),
       next && h("p", {}, `The next better one, ${f.nameOf(next)}, ${p.runner_up.why_not}.`),
+      h("p", {}, grounds(v)),
       p.experimental && h("p", {}, "Experimental: Backbone has not been tested on this kind of hardware."),
       own && box);
   }
@@ -138,7 +143,9 @@ export function picks(page) {
       h("h4", {}, "Also possible"),
       h("p", { class: "large" }, f.nameOf(v)),
       h("p", {}, `${p.reason} With ${f.tokenWords(p.context_tokens)} tokens of text it takes ${f.shares(p)}.`),
-      h("p", {}, "Backbone's makers have not tried it like this. Choose it by its name, and it runs this way."),
+      h("p", {}, grounds(v)),
+      h("p", {}, "Choose it by its name, and it runs this way."),
+      h("p", {}, terms(v.model)),
       !fit.computer.simulated && box);
   }
 
@@ -223,7 +230,7 @@ export function list(page) {
       return models.map((m) => h("li", { class: "model", data: { model: m.id } },
         h("div", { class: "about" },
           h("h4", { tabIndex: -1 }, m.name),
-          h("p", {}, `By ${m.publisher}. `, outside(m.licence_url, `Licence ${m.licence}`)),
+          h("p", {}, terms(m)),
           h("p", {}, sentence(m.abilities.map((a) => DOES[a] ?? a).join(", ")),
             m.max_context_tokens && ` Up to ${f.tokenWords(m.max_context_tokens)} tokens.`)),
         h("ul", { class: "files" }, shown.filter((v) => v.model.id === m.id).map((v) => row(fit, v)))));

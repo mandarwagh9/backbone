@@ -5,10 +5,10 @@ const GIB = 2 ** 30;
 
 export const gib = (bytes) => `${(bytes / GIB).toFixed(bytes < 10 * GIB ? 2 : 1)} GiB`;
 
-/** The number in a cell, as the terminal prints it. */
+/** The number in a cell. There are many columns, so it has three signs at most. The exact one is beside the table. */
 export function short(bytes) {
   const n = bytes / GIB;
-  return n < 99.95 ? n.toFixed(1) : n.toFixed(0);
+  return n < 9.95 ? n.toFixed(1) : n.toFixed(0);
 }
 
 /** 32768 is "32k". */
@@ -33,8 +33,8 @@ export function files(fit, ability) {
 
 /** Family, size and bits, for the lines below the table. "Qwen3.5 4B" and "q4_k_m" give Qwen3.5, 4B and 4. */
 export function parts(v) {
-  const [family, size = ""] = v.model.name.split(" ");
-  return { family, size, bits: v.label.match(/\d+/)?.[0] ?? v.label };
+  const [, family, size = ""] = v.model.name.match(/^(.*?)(?: (\d[\d.]*B)(?: .*)?)?$/);
+  return { family, size, bits: v.label.match(/\d+(\.\d+)?/)?.[0] ?? v.label };
 }
 
 export const need = (v, tokens = 0) => v.base_bytes + v.bytes_per_token * tokens;
@@ -111,9 +111,11 @@ export function cellWords(fit, v, tokens) {
   return `${start}: ${gib(c.bytes)}, ${how}, ${speedWords(v)}`;
 }
 
-/** What the memory of a model is made of. */
+/** What the memory of a model is made of. `aside` are the parts of its files that are somewhere else. */
 export function sum(v, tokens) {
-  return { files: v.bytes, text: v.bytes_per_token * tokens, working: v.base_bytes - v.bytes, total: need(v, tokens) };
+  const aside = v.aside_bytes ?? 0;
+  const loaded = v.bytes - aside;
+  return { files: v.bytes, aside, loaded, text: v.bytes_per_token * tokens, working: v.base_bytes - loaded, total: need(v, tokens) };
 }
 
 /** RAM as it is sold. The system reports a little less than that. */

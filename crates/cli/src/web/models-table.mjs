@@ -250,7 +250,7 @@ export function numbers(page) {
     const v = f.files(fit, "text").find((v) => v.id === id);
     const s = f.sum(v, tokens);
     const { total, room, explanation } = fit.memory;
-    const made = `${two(s.files)} files + ${two(s.text)} text + ${two(s.working)} working memory = `;
+    const made = `${two(s.loaded)} files + ${two(s.text)} text + ${two(s.working)} working memory = `;
     fill(line, [s, room], () => [h("span", {}, made, h("strong", {}, `${two(s.total)} of ${two(room)} GiB`)), " ", h("span", { class: "why" }, "Where this comes from")]);
     fill(body, [v, tokens, fit.memory], () => {
       const row = (sign, bytes, what, end) => h("tr", { class: end ? "end" : "" }, h("td", {}, sign), h("td", {}, two(bytes)), h("td", {}, what));
@@ -259,6 +259,7 @@ export function numbers(page) {
         h("div", {}, h("h4", {}, "What the model needs, in GiB"),
           h("table", {}, h("tbody", {},
             row("", s.files, `files, ${v.label}`),
+            s.aside > 0 && row("-", s.aside, "that stay on the drive or in RAM"),
             row("+", s.text, `${tokens.toLocaleString("en")} tokens x ${(v.bytes_per_token / 1024).toLocaleString("en")} KiB for each`),
             row("+", s.working, "working memory while it runs"),
             row("=", s.total, c.over ? `is ${two(c.over)} more than the room` : `leaves ${two(c.free)} of the room free`, true)))),
@@ -270,13 +271,17 @@ export function numbers(page) {
           h("p", {}, `${explanation}.`)),
         h("div", {}, h("h4", {}, "How fast it writes"), h("p", {}, how(v)),
           h("h4", {}, "The order of the models"),
-          h("p", {}, "From left to right they get better by Backbone's own judgement, from their size and generation. ",
-            "It is no benchmark.")),
+          h("p", {}, `From left to right they get better. ${f.nameOf(v)}: `, grounds(v))),
       ];
     });
   }
   return { element, paint };
 }
+
+export const outside = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
+
+/** What the place of a model rests on, with the public test when there is one. */
+export const grounds = (v) => [v.grounds, v.model.test_url && [" ", outside(v.model.test_url, "The test"), "."]];
 
 function how(v) {
   const m = v.measured;

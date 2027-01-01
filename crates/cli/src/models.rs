@@ -123,6 +123,9 @@ pub fn pull(catalog: &Catalog, wanted: &str) -> Result<(), String> {
             model.licence.id,
             model.licence.url
         );
+        if let Some(rules) = &model.licence.usage_policy {
+            println!("{} also has rules for its use: {rules}", model.publisher);
+        }
         let mut display = Display::new();
         let result = store.download(variant, free(), &mut |p| display.show(p));
         display.finish();

@@ -5,8 +5,8 @@
     python catalog/update.py --check   confirm that catalog.json still matches what is published
 
 sources.json holds the decisions people make: which models, their licences and their ranking.
-Nothing is downloaded except metadata: for a mixture-of-experts model that includes the start of each
-file, about 10 MB, which says what the file is made of. Only the Python standard library is needed.
+Nothing is downloaded except metadata. For language models that includes the start of each file, about
+16 MB, which says what the file is made of. Only the Python standard library is needed.
 """
 
 import concurrent.futures
@@ -154,6 +154,14 @@ def parts(files):
     return found
 
 
+def word_table(variant):
+    """Notes the size of the table for reading words. The engine keeps it in RAM when there is another one
+    for writing them, also for a model on a graphics card."""
+    tensors = header(next(f for f in variant["files"] if f["role"] == "weights")).tensors
+    if "output.weight" in tensors:
+        variant["word_table_bytes"] = tensors["token_embd.weight"]
+
+
 def files_of(catalog):
     for model in catalog["models"]:
         for variant in model["variants"]:
@@ -167,6 +175,7 @@ def update(keep):
         known = {f["repo"]: f["revision"] for f in files_of(json.loads(CATALOG.read_text(encoding="utf-8")))}
     at = {f["repo"]: known.get(f["repo"]) for f in files_of(catalog)}
     published = fetch_all(sorted(at.items(), key=str))
+    dense = []
     for model in catalog["models"]:
         for variant in model["variants"]:
             resolved = []
@@ -188,6 +197,10 @@ def update(keep):
                 made_of = parts([f for f in resolved if f["role"] == "weights"])
                 if made_of:
                     variant["parts"] = made_of
+                else:
+                    dense.append(variant)
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        list(pool.map(word_table, dense))
     CATALOG.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {CATALOG.name}: {len(catalog['models'])} models")
 

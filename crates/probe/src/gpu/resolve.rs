@@ -51,7 +51,8 @@ pub fn resolve(r: &Readings) -> Found {
         found.warnings.push(warning("source_failed", format!("One hardware check did not work. {f}")));
     }
 
-    let mut entries: Vec<_> = group(r).iter().filter_map(|g| describe(g, &mut found.warnings)).collect();
+    let mut entries: Vec<_> =
+        group(r).iter().filter_map(|g| describe(g, !r.nvidia.is_empty(), &mut found.warnings)).collect();
     for m in &r.metal {
         if !m.fast_matrices {
             found.warnings.push(warning(
@@ -132,7 +133,8 @@ fn group(r: &Readings) -> Vec<Group<'_>> {
     groups
 }
 
-fn describe(g: &Group, warnings: &mut Vec<Warning>) -> Option<(Device, Option<u64>)> {
+/// `nvidia_answers` says that NVIDIA's driver listed at least one card.
+fn describe(g: &Group, nvidia_answers: bool, warnings: &mut Vec<Warning>) -> Option<(Device, Option<u64>)> {
     let (vendor_id, device_id) = g.ids();
     let vendor = Vendor::from_pci_vendor(vendor_id);
     let mut apis = Vec::new();
@@ -207,7 +209,16 @@ fn describe(g: &Group, warnings: &mut Vec<Warning>) -> Option<(Device, Option<u6
 
     let trusted: Vec<&Observation> = seen.iter().filter(|o| o.trust == Trust::Trusted).collect();
     let chosen = trusted.first().copied().or_else(|| seen.iter().find(|o| o.trust == Trust::CrossCheck));
+    // Only the list of the PCI bus has this card, although the driver answers for others.
+    let no_access = vendor == Vendor::Nvidia && nvidia_answers && g.nvidia.is_none() && g.vulkan.is_none();
+    if no_access {
+        warnings.push(warning(
+            "gpu_no_access",
+            format!("{name}: NVIDIA's driver works here and did not list this card, so it is not used. It may be hidden on purpose, belong to a virtual machine, or be too old for this driver."),
+        ));
+    }
     match chosen {
+        None if no_access => {}
         None => warnings.push(warning(
             "gpu_memory_unknown",
             format!("{name}: no source gave a memory size that can be believed, so it will not be used."),
@@ -234,7 +245,7 @@ fn describe(g: &Group, warnings: &mut Vec<Warning>) -> Option<(Device, Option<u6
         Some(Cuda { driver: n.driver.clone(), generation: n.generation.clone()?, bus: n.bus.clone() })
     });
     // Whether an engine can use a card through CUDA depends on more than the driver. The planner says so.
-    if g.vulkan.is_none() && cuda.is_none() {
+    if g.vulkan.is_none() && cuda.is_none() && !no_access {
         warnings.push(warning(
             "gpu_without_compute",
             format!("{name}: the driver does not offer Vulkan, so models cannot run on it yet. Installing the vendor's current graphics driver usually fixes this."),
@@ -559,6 +570,33 @@ mod tests {
             (f.devices[1].name.as_str(), f.devices[1].kind),
             ("Intel GPU 8086:7d55", DeviceKind::Integrated)
         );
+        assert!(f.warnings.iter().any(|w| w.code == "gpu_without_compute"));
+    }
+
+    /// As in the first run on an NVIDIA card, on 30 December 2026: three cards, two of them hidden.
+    #[test]
+    fn cards_that_the_nvidia_driver_does_not_list_are_not_blamed_on_the_driver() {
+        let card = |bus: &str, device_id| PciCard {
+            bus: bus.into(),
+            vendor_id: NVIDIA,
+            device_id,
+            driver: Some("nvidia".into()),
+            vram_bytes: None,
+            borrowed_bytes: None,
+        };
+        let mut seen = smi(0x1b06, "0000:41:00.0", Some(11 * GIB));
+        seen.generation = Some("6.1".into());
+        let pci =
+            vec![card("0000:0a:00.0", 0x1b06), card("0000:41:00.0", 0x1b06), card("0000:42:00.0", 0x1b38)];
+        let f = resolve(&Readings { nvidia: vec![seen], pci: pci.clone(), ..Default::default() });
+        let usable: Vec<_> = f.devices.iter().map(|d| d.memory.usable_bytes).collect();
+        assert_eq!(usable, [Some(11 * GIB), None, None]);
+        let codes: Vec<_> = f.warnings.iter().map(|w| w.code.as_str()).collect();
+        assert_eq!(codes, ["gpu_no_access", "gpu_no_access"]);
+        assert!(f.warnings.iter().all(|w| !w.message.contains("Installing")), "{:?}", f.warnings);
+
+        // When the driver answers for none, it is the likely cause.
+        let f = resolve(&Readings { pci, ..Default::default() });
         assert!(f.warnings.iter().any(|w| w.code == "gpu_without_compute"));
     }
 

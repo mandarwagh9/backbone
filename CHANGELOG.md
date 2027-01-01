@@ -4,6 +4,32 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- Models that think before every answer. When nobody asks for thoughts, they get the lowest level and at most 2,048 tokens for it, and never more than half of a limit that the request sets. The page and the terminal show the thoughts.
+- Muse Glimmer 1.5 30B (Meta) in three sizes, for graphics cards with 12 to 48 GB and Macs with 32 GB. It is listed under "Also possible" and not recommended: on a Tesla T4 it had all 30 questions of `backbone check` right, and wrote 7.8 tokens per second. Meta's rules for its use are shown before the download.
+- The part of a model that reads pictures can stay in RAM when the card is full. Backbone uses this only under "Also possible".
+- `backbone check --model NAME` tries one model. With it, `--recommended` or `--also-possible`, the model gets 30 questions with known answers (20 plain, 5 about pictures, 5 with tools), and the report has the memory that it took beside what was planned.
+- The terminal says when a model is asked a short test question at its first use, because that took up to three minutes on a Tesla T4.
+- The report of `backbone check` tells the first start of a model from later ones.
+- Simulated computers with an RTX 5060 Ti (16 GB) and an RTX 5090 (32 GB).
+- A model that thinks and then writes no answer is asked once more for the answer, on the page and in the terminal.
+
+### Changed
+
+- A model that finds too little memory while it loads is tried again with room for a shorter text, and then a smaller downloaded model takes its place. The page and the terminal say what happened.
+- Qwen4 35B A3B is no longer recommended in its 6-bit and 8-bit versions. On a public leaderboard the full 8-bit model has 60.2 points and a 4-bit file 59.7, which is within the error, and the 8-bit file is 23 GiB larger. `q4_k_m` is now the largest that Backbone chooses by itself.
+- The table for reading words is no longer counted on a graphics card with memory of its own, because the engine keeps it in RAM. Models from 9B up take 0.3 to 2.5 GiB less there, which is used for longer texts.
+- Backbone says what the place of each model rests on: the points in a public test with date and address, or its own judgement.
+- The table of what fits leaves out models that do not fit, except for the next better one. On the page the cells show whole numbers from 10 GiB.
+- `backbone start` says before the download when a recommended model needs more memory than is free now, and offers the best that start at once.
+
+### Fixed
+
+- A level of effort that a model does not know ended in an error. Qwen4 refused `medium`, which the page sends. Such a level now becomes the nearest one that the model has.
+- The page showed a negative number as the working memory of Qwen4 35B A3B, because it counted the table on the drive.
+- A graphics card that the driver does not list is no longer blamed on a missing driver, and a driver version that Backbone cannot read is no longer called too old.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

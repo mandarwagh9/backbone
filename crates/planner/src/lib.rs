@@ -11,12 +11,13 @@ mod memory;
 mod pace;
 mod table;
 
-pub use api::{Api, NEVER_ON_NVIDIA, api, nvidia_notes, reaches};
-pub use memory::{Pool, Split, language_bytes, pools, split, usable};
+pub use api::{Api, NEW_ON_NVIDIA, api, nvidia_notes, reaches};
+pub use memory::{Pool, Split, language_bytes, need, pools, split, usable};
 pub use pace::{Pace, pace};
 pub use table::{Column, LENGTHS, what_fits};
 
 use backbone_schemas::*;
+use memory::without_pictures;
 use std::collections::BTreeMap;
 
 /// Slowest text generation that still feels usable, in tokens per second.
@@ -78,10 +79,16 @@ struct Choice<'a> {
 }
 
 impl Choice<'_> {
-    /// Preference order: better model first, then the more precise variant.
-    fn score(&self) -> (u32, u64) {
-        (self.model.quality.rank, self.variant.total_bytes())
+    fn score(&self) -> Score {
+        score(self.model, self.variant)
     }
+}
+
+/// Preference order: the better model, then a file that is worth its size, then the more precise one.
+type Score = (u32, bool, u64);
+
+fn score(m: &Model, v: &Variant) -> Score {
+    (m.quality.rank, v.no_better_than.is_none(), v.total_bytes())
 }
 
 enum Rejection {
@@ -117,7 +124,8 @@ pub fn plan_now(profile: &Profile, live: &LiveState, catalog: &Catalog, options:
 
 fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Options) -> Plan {
     let mac = profile.os.family == OsFamily::Macos;
-    let language: Vec<_> = candidates(catalog, Ability::Text).collect();
+    let every: Vec<_> = candidates(catalog, Ability::Text).collect();
+    let language: Vec<_> = every.iter().copied().filter(|(m, _)| !m.on_trial).collect();
     let image: Vec<_> = candidates(catalog, Ability::Image).collect();
     let mut notes = Vec::new();
 
@@ -131,7 +139,8 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
     let best = best.unwrap_or_else(|| {
         notes.push(too_little("language"));
         let context = options.context.unwrap_or(CONTEXTS[3]);
-        smallest(&language, |m, v| language_bytes(m, v, context), Some(context))
+        let some = if language.is_empty() { &every } else { &language };
+        smallest(some, |m, v| pool.need(m, v, context), Some(context))
     });
 
     // The language model may have to shrink when both models must stay loaded.
@@ -190,17 +199,17 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
     }
     notes.extend(nvidia_notes(profile));
     // The notes above explain the others.
-    let mut names: Vec<&str> =
-        not_ready.iter().filter(|d| d.cuda.is_none()).map(|d| d.name.as_str()).collect();
-    names.sort_unstable();
-    names.dedup();
-    for name in names {
-        notes.push(if mac {
-            format!("{name} is not used, because it lacks matrix operations that the engines need. Models run on the processor.")
-        } else {
-            format!("{name} is not used yet, because its driver does not offer Vulkan, which the engines run on. A graphics driver with Vulkan changes that.")
-        });
-    }
+    let mut others: Vec<String> = not_ready
+        .iter()
+        .filter(|d| d.cuda.is_none())
+        .map(|d| match mac {
+            true => format!("{} is not used, because it lacks matrix operations that the engines need. Models run on the processor.", d.name),
+            false => api::why_not_ready(d, profile),
+        })
+        .collect();
+    others.sort_unstable();
+    others.dedup();
+    notes.extend(others);
     let on_nvidia = |place: &Placement| match place {
         Placement::Gpu { devices } => {
             profile.devices.iter().any(|d| d.vendor == Vendor::Nvidia && devices.contains(&d.id))
@@ -209,12 +218,12 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
     };
     let offer = match options.image_alone {
         true => None,
-        false => offer(pools, pool, &text, text_fits, &language, language_disk, options),
+        false => offer(pools, pool, &text, text_fits, &every, language_disk, options),
     };
     let offered = offer.iter().filter_map(|p| catalog.model(&p.model_id)?.variant(&p.variant_id));
     let mut tables = [text.variant].into_iter().chain(offered).filter_map(|v| Some((v, v.parts.as_ref()?)));
     if let Some((v, p)) = tables.find(|(_, p)| p.on_drive_bytes > 0) {
-        let mut models = language.iter().filter(|(_, x)| std::ptr::eq(*x, v));
+        let mut models = every.iter().filter(|(_, x)| std::ptr::eq(*x, v));
         let name = models.next().map_or("A model", |(m, _)| &m.name);
         notes.push(format!(
             "{name} reads a table of {} from the drive while it writes, so its files belong on an SSD.",
@@ -241,6 +250,7 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         fits: text_fits,
         memory_bytes: text.bytes,
         expert_layers_in_ram: 0,
+        pictures_in_ram: false,
         ram_bytes: 0,
         context_tokens: text.context,
         reason: match ability {
@@ -262,6 +272,7 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
         fits: image_fits,
         memory_bytes: picture.bytes,
         expert_layers_in_ram: 0,
+        pictures_in_ram: false,
         ram_bytes: 0,
         context_tokens: None,
         reason: match (spot.apart, spot.residency) {
@@ -280,7 +291,7 @@ fn plan_in(pools: &[Pool], profile: &Profile, catalog: &Catalog, options: &Optio
     Plan {
         schema: Plan::SCHEMA.into(),
         simulated: matches!(profile.origin, Origin::Simulated { .. }),
-        budget: Budget { bytes: pool.total(), explanation: pool.explanation.clone() },
+        budget: Budget { bytes: pool.total(), explanation: pool.explanation.clone(), on_cards: pool.fast },
         picks: vec![language_pick(Ability::Text), language_pick(Ability::Vision), image_pick],
         residency: spot.residency,
         download_bytes: options.missing(text.model, text.variant)
@@ -356,8 +367,8 @@ fn choose_image<'a, 'p>(
             image.iter().filter_map(move |(m, v)| Some((check_image(m, v, s, disk, options).ok()?, *s)))
         })
         .max_by_key(|(c, s)| {
-            let (rank, bytes) = c.score();
-            (rank, s.residency == Residency::Together, s.apart, bytes)
+            let (rank, worth_it, bytes) = c.score();
+            (rank, s.residency == Residency::Together, s.apart, worth_it, bytes)
         })
 }
 
@@ -410,9 +421,9 @@ fn check_language<'a>(
     if let Some(most) = most_context(m).filter(|most| *most < context) {
         return Err(Rejection::Context(most));
     }
-    let bytes = language_bytes(m, v, context);
+    let bytes = pool.need(m, v, context);
     let is_upgrade = m.variants.first() != Some(v) && options.context.is_none();
-    let must_fit = if is_upgrade { language_bytes(m, v, CONTEXT_FOR_UPGRADE) } else { bytes };
+    let must_fit = if is_upgrade { pool.need(m, v, CONTEXT_FOR_UPGRADE) } else { bytes };
     if must_fit > pool.total() {
         return Err(Rejection::Memory(must_fit));
     }
@@ -459,8 +470,17 @@ fn speed_in(pool: &Pool, v: &Variant) -> f64 {
     pool.throughput / v.read_per_token() as f64
 }
 
-/// A better model than the chosen one, or the chosen one in a faster place, in a way that nobody has
-/// tried: with a part of it in RAM beside a graphics card, or in most of the RAM.
+/// What stays in RAM of a model on a graphics card.
+#[derive(Clone, Copy)]
+enum Aside {
+    Nothing,
+    /// The part that reads pictures, and the RAM for it.
+    Pictures(u64),
+    Experts(Split),
+}
+
+/// A better model than the chosen one, or the chosen one in a faster place, that nobody has tried like
+/// this: one on trial, one with a part of it in RAM beside a graphics card, or one in most of the RAM.
 fn offer<'a>(
     pools: &[Pool],
     pool: &Pool,
@@ -472,59 +492,95 @@ fn offer<'a>(
 ) -> Option<Pick> {
     let better = |m: &Model| !fits || m.quality.rank > text.model.quality.rank;
     let ram = pools.last().expect("there is always a CPU pool");
-    let pick = |c: Choice, placement, split: Option<Split>| Pick {
-        ability: Ability::Text,
-        model_id: c.model.id.clone(),
-        variant_id: c.variant.id.clone(),
-        engine: c.model.engine,
-        placement,
-        fits: true,
-        memory_bytes: c.bytes,
-        expert_layers_in_ram: split.map_or(0, |s| s.layers_in_ram),
-        ram_bytes: split.map_or(0, |s| s.ram_bytes),
-        context_tokens: c.context,
-        reason: match (split, &c.variant.parts) {
-            (Some(s), Some(p)) => format!(
-                "A better model, with the experts of {} of its {} layers in RAM.",
-                s.layers_in_ram, p.expert_layers
-            ),
-            _ => "A better model, but it takes more than half of the RAM.".into(),
-        },
-        runner_up: None,
-        measured: None,
-        experimental: true,
+    let pick = |c: Choice, placement, aside: Aside, but: String| {
+        // Both have to be in the test for a comparison.
+        let (lead, apart) = match c.model.on_trial {
+            true if fits && text.model.quality.test.is_none() => {
+                ("Probably a better model", format!(" {} is not in the same public test.", text.model.name))
+            }
+            true => ("A better model in a public test", String::new()),
+            false => ("A better model", String::new()),
+        };
+        let tried = match (&aside, &c.variant.load_tested) {
+            (Aside::Nothing, Some(t)) if c.model.on_trial => format!("Backbone's makers tried it: {t}."),
+            _ => "Backbone's makers have not tried it like this.".into(),
+        };
+        let (layers, ram_bytes) = match aside {
+            Aside::Nothing => (0, 0),
+            Aside::Pictures(bytes) => (0, bytes),
+            Aside::Experts(s) => (s.layers_in_ram, s.ram_bytes),
+        };
+        Pick {
+            ability: Ability::Text,
+            model_id: c.model.id.clone(),
+            variant_id: c.variant.id.clone(),
+            engine: c.model.engine,
+            placement,
+            fits: true,
+            memory_bytes: c.bytes,
+            expert_layers_in_ram: layers,
+            pictures_in_ram: matches!(aside, Aside::Pictures(_)),
+            ram_bytes,
+            context_tokens: c.context,
+            reason: format!("{lead}{but}.{apart} {tried}"),
+            runner_up: None,
+            measured: None,
+            experimental: true,
+        }
     };
 
-    // On one card. The engine empties the first layers, which are all on the first of several cards.
     if let Some(card) = pools.iter().find(|p| p.fast) {
         let most = if options.any_share { u64::MAX } else { ram.comfortable };
-        let room = (card.largest_card(), ram.total().min(most));
-        let here = |&(m, v): &(&'a Model, &'a Variant)| {
-            let faster = m.id == text.model.id && !pool.fast;
-            if !(better(m) || faster) || options.missing(m, v) > disk {
+        let room = ram.total().min(most);
+        let here = |&(model, variant): &(&'a Model, &'a Variant)| {
+            let faster = model.id == text.model.id && !pool.fast;
+            if !(better(model) || faster) || options.missing(model, variant) > disk {
                 return None;
             }
-            let is_upgrade = m.variants.first() != Some(v);
+            let is_upgrade = model.variants.first() != Some(variant);
             let shortest = if is_upgrade { CONTEXT_FOR_UPGRADE } else { WANTED_CONTEXT };
             let usual = CONTEXTS.into_iter().filter(|n| *n >= shortest && options.context.is_none());
-            let split = options.context.into_iter().chain(usual).find_map(|n| {
-                if most_context(m).is_some_and(|most| most < n) {
+            options.context.into_iter().chain(usual).find_map(|n| {
+                if most_context(model).is_some_and(|most| most < n) {
                     return None;
                 }
-                let split = split(m, v, n, room.0).filter(|s| s.ram_bytes <= room.1)?;
+                let whole = card.need(model, variant, n);
+                let choice = |bytes| Choice { model, variant, bytes, context: Some(n) };
+                if model.on_trial && whole <= card.total() {
+                    return Some((choice(whole), Aside::Nothing));
+                }
+                if variant.parts.is_none() {
+                    // A more precise file is not worth it that pictures are read slowly.
+                    let (left, in_ram) = without_pictures(variant, whole)?;
+                    let fits = !is_upgrade && left <= card.total() && in_ram <= room;
+                    return fits.then_some((choice(left), Aside::Pictures(in_ram)));
+                }
+                // On one card. The engine empties the first layers, which are all on the first of several.
+                let split = split(model, variant, n, card.largest_card()).filter(|s| s.ram_bytes <= room)?;
                 (options.any_speed || !too_slow(ram.throughput / split.read_from_ram as f64))
-                    .then_some((split, n))
-            });
-            split.map(|(split, n)| ((m.quality.rank, v.total_bytes()), m, v, split, n))
+                    .then_some((choice(split.card_bytes), Aside::Experts(split)))
+            })
         };
-        if let Some((_, model, variant, split, context)) =
-            language.iter().filter_map(here).max_by_key(|found| found.0)
-        {
-            let choice = Choice { model, variant, bytes: split.card_bytes, context: Some(context) };
-            return Some(pick(choice, card.one_card(), Some(split)));
+        if let Some((choice, aside)) = language.iter().filter_map(here).max_by_key(|(c, _)| c.score()) {
+            let (place, but) = match (aside, &choice.variant.parts) {
+                (Aside::Experts(s), Some(p)) => (
+                    card.one_card(),
+                    format!(
+                        ", with the experts of {} of its {} layers in RAM",
+                        s.layers_in_ram, p.expert_layers
+                    ),
+                ),
+                (Aside::Nothing, _) => (card.placement_for(choice.bytes), String::new()),
+                _ => (
+                    card.placement_for(choice.bytes),
+                    ", with the part that reads pictures in RAM, where it is slower".into(),
+                ),
+            };
+            return Some(pick(choice, place, aside, but));
         }
     }
-    // In most of the RAM. The smallest file of the model leaves the most for everything else.
+    // In shared memory, also in most of it. The smallest file of the model leaves the most for everything
+    // else.
     let patient = Options { any_share: true, ..options.clone() };
     pools.iter().filter(|p| !p.fast).find_map(|p| {
         let smallest = language.iter().filter(|(m, v)| better(m) && m.variants.first() == Some(*v));
@@ -532,7 +588,9 @@ fn offer<'a>(
             .filter_map(|(m, v)| check_language(m, v, p, disk, &patient).ok())
             .max_by_key(Choice::score)?;
         let best = longer_context(best, 0, p, options);
-        Some(pick(best, p.placement_for(best.bytes), None))
+        let much = best.bytes > p.comfortable;
+        let but = if much { ", but it takes more than half of the RAM" } else { "" };
+        Some(pick(best, p.placement_for(best.bytes), Aside::Nothing, but.into()))
     })
 }
 
@@ -581,7 +639,7 @@ fn longer_context<'a>(c: Choice<'a>, image: u64, pool: &Pool, options: &Options)
         .into_iter()
         .chain(CONTEXTS)
         .filter(|n| *n <= most && Some(*n) > c.context)
-        .map(|n| Choice { bytes: language_bytes(c.model, c.variant, n), context: Some(n), ..c })
+        .map(|n| Choice { bytes: pool.need(c.model, c.variant, n), context: Some(n), ..c })
         .filter(|n| n.context <= Some(CONTEXTS[0]) || pool.fast || n.bytes <= pool.comfortable / 2)
         .filter(|n| n.bytes <= pool.total() && pool.left_on_one_device(n.bytes) >= image)
         // A longer context must not push the model onto another card.
@@ -595,10 +653,7 @@ fn runner_up<'a>(
     chosen: &Choice,
     check: impl Fn(&'a Model, &'a Variant) -> Result<Choice<'a>, Rejection>,
 ) -> Option<RunnerUp> {
-    let (m, v) = all
-        .iter()
-        .filter(|(m, v)| (m.quality.rank, v.total_bytes()) > chosen.score())
-        .min_by_key(|(m, v)| (m.quality.rank, v.total_bytes()))?;
+    let (m, v) = all.iter().filter(|(m, v)| score(m, v) > chosen.score()).min_by_key(|(m, v)| score(m, v))?;
     let why_not = match check(m, v) {
         Err(Rejection::Context(most)) => format!("cannot hold more than {most} tokens of text"),
         Err(Rejection::Memory(need)) => format!("needs about {}", gib_up(need)),

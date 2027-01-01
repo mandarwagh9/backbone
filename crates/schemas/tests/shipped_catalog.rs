@@ -60,3 +60,32 @@ fn split_models_list_their_parts_in_order() {
         }
     }
 }
+
+/// People read what the place of a model rests on. Points are only named for the files that have them.
+#[test]
+fn a_rank_is_our_own_judgement_or_names_its_test() {
+    let c = shipped();
+    for m in &c.models {
+        let own = m.quality.basis.starts_with("Editorial");
+        assert!(own || m.quality.test.is_some(), "{}", m.id);
+        for v in &m.variants {
+            let words = m.quality.grounds(&v.id);
+            assert_eq!(
+                words.contains("own judgement"),
+                m.quality.test.is_none(),
+                "{}:{} {words}",
+                m.id,
+                v.id
+            );
+        }
+    }
+    let words = |m: &str, v: &str| c.model(m).unwrap().quality.grounds(v);
+    assert!(words("muse-glimmer-1.5-30b", "iq3_s").starts_with("68.2 points in the Local LLM Leaderboard"));
+    assert!(words("qwen4-35b-a3b", "q4_k_m").starts_with("This file is not in the Local LLM Leaderboard"));
+
+    let mut broken = c.clone();
+    let test = broken.models.iter_mut().find_map(|m| m.quality.test.as_mut()).unwrap();
+    test.url = "http://example.com".into();
+    test.points.insert("q9".into(), "many".into());
+    assert_eq!(broken.problems().len(), 2, "{:?}", broken.problems());
+}

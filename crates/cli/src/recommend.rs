@@ -1,7 +1,7 @@
 //! The text of `backbone plan`.
 
 use crate::{doctor::gib, models, run};
-use backbone_planner::{LENGTHS, NEVER_ON_A_REAL_MAC, NEVER_ON_NVIDIA, what_fits};
+use backbone_planner::{LENGTHS, NEVER_ON_A_REAL_MAC, NEW_ON_NVIDIA, what_fits};
 use backbone_schemas::*;
 use std::fmt::Write;
 
@@ -67,7 +67,17 @@ fn write(
                 &format!(" The next step up, {}, {}.", name(catalog, &r.model_id, &r.variant_id), r.why_not);
         }
         para(o, &format!("  {:<8} ", label(pick.ability)), &why)?;
+        let tested = catalog.model(&pick.model_id).filter(|m| m.quality.test.is_some());
+        if let Some(m) = tested.filter(|_| pick.ability != Ability::Vision) {
+            grounds(o, "           ", m, &pick.variant_id)?;
+        }
     }
+    para(
+        o,
+        "  Order    ",
+        "Where no public test is named, which model is better is Backbone's own judgement, from size and \
+         generation.",
+    )?;
 
     if !best.notes.is_empty() {
         writeln!(o, "\nWorth knowing")?;
@@ -76,15 +86,21 @@ fn write(
         }
     }
     if let Some(now) = now {
-        right_now(o, &profile.os, catalog, best, now)?;
+        right_now(o, &profile.os, catalog, best, now, true)?;
         writeln!(o, "\nGet these models and open the page for chat and pictures: backbone start")?;
     }
     Ok(())
 }
 
+/// The public test that speaks for a model, with its address on a line of its own.
+fn grounds(o: &mut String, indent: &str, m: &Model, variant: &str) -> std::fmt::Result {
+    para(o, indent, &m.quality.grounds(variant))?;
+    m.quality.test.as_ref().map_or(Ok(()), |t| writeln!(o, "{indent}{}", t.url))
+}
+
 /// A better model that runs only when it is asked for.
 fn also(o: &mut String, catalog: &Catalog, profile: &Profile, offer: &Pick) -> std::fmt::Result {
-    writeln!(o, "\nAlso possible, but not tried by Backbone's makers")?;
+    writeln!(o, "\nAlso possible, when you name it")?;
     let ram = match offer.ram_bytes {
         0 => String::new(),
         bytes => format!(" and {} of RAM", gib(bytes)),
@@ -98,6 +114,13 @@ fn also(o: &mut String, catalog: &Catalog, profile: &Profile, offer: &Pick) -> s
         offer.reason
     );
     para(o, "  Text     ", &about)?;
+    let model = catalog.model(&offer.model_id);
+    if let Some(m) = model.filter(|m| m.quality.test.is_some()) {
+        grounds(o, "             ", m, &offer.variant_id)?;
+    }
+    if let Some((m, rules)) = model.and_then(|m| Some((m, m.licence.usage_policy.as_ref()?))) {
+        writeln!(o, "             {} has rules for its use:\n             {rules}", m.publisher)?;
+    }
     let id = format!("{}:{}", offer.model_id, offer.variant_id);
     writeln!(o, "             backbone pull {id}\n             backbone run text --model {id}")
 }
@@ -132,9 +155,9 @@ pub fn short(profile: &Profile, catalog: &Catalog, best: &Plan) -> String {
         let _ = writeln!(o);
         let _ = para(&mut o, "", NEVER_ON_A_REAL_MAC);
     }
-    if best.notes.iter().any(|n| n == NEVER_ON_NVIDIA) {
+    if best.notes.iter().any(|n| n == NEW_ON_NVIDIA) {
         let _ = writeln!(o);
-        let _ = para(&mut o, "", NEVER_ON_NVIDIA);
+        let _ = para(&mut o, "", NEW_ON_NVIDIA);
     }
     o
 }
@@ -173,15 +196,18 @@ fn fitting(o: &mut String, catalog: &Catalog, best: &Plan) -> std::fmt::Result {
     let (mut bits, mut sizes, mut families) = (String::new(), String::new(), String::new());
     let mut last = "";
     for (i, c) in columns.iter().enumerate() {
-        let (family, size) = c.model.name.split_once(' ').unwrap_or((&c.model.name, ""));
-        bits += &format!(
-            "{:>5} ",
-            c.variant.id.trim_start_matches(|x: char| !x.is_ascii_digit()).split('_').next().unwrap_or("")
-        );
-        sizes += &format!("{:>5} ", size.split(' ').next().unwrap_or(""));
+        let (family, size) = family_and_size(&c.model.name);
+        let number = c.variant.id.trim_start_matches(|x: char| !x.is_ascii_digit());
+        let end = number.find(|x: char| !x.is_ascii_digit() && x != '.').unwrap_or(number.len());
+        bits += &format!("{:>5} ", &number[..end]);
+        sizes += &format!("{size:>5} ");
         if family != last {
             // Starts at the first column of the family. A long name at the right edge moves left.
             let start = (i * 6 + 1).min(72_usize.saturating_sub(family.len()));
+            // The long name before it loses its last words.
+            while let Some(space) = families.rfind(' ').filter(|_| families.len() >= start) {
+                families.truncate(space);
+            }
             let start = start.max(if families.is_empty() { 0 } else { families.len() + 1 });
             families = format!("{families:<start$}{family}");
             last = family;
@@ -198,8 +224,29 @@ fn fitting(o: &mut String, catalog: &Catalog, best: &Plan) -> std::fmt::Result {
     Ok(())
 }
 
+/// "Muse Glimmer 1.5 30B" is a "Muse Glimmer 1.5" of size "30B". Some have no size in their name.
+fn family_and_size(name: &str) -> (&str, &str) {
+    let is_size = |w: &&str| w.ends_with('B') && w.starts_with(|c: char| c.is_ascii_digit());
+    let Some(size) = name.split(' ').find(is_size) else { return (name, "") };
+    (name.split(size).next().unwrap_or(name).trim_end(), size)
+}
+
+/// What to know before the recommended models are downloaded. Empty when they would start now.
+pub fn too_little_now(os: &Os, catalog: &Catalog, best: &Plan, now: &Plan) -> String {
+    let mut o = String::new();
+    let _ = right_now(&mut o, os, catalog, best, now, false);
+    o
+}
+
 /// Says what to do when the recommended models need more memory than is free.
-fn right_now(o: &mut String, os: &Os, catalog: &Catalog, best: &Plan, now: &Plan) -> std::fmt::Result {
+fn right_now(
+    o: &mut String,
+    os: &Os,
+    catalog: &Catalog,
+    best: &Plan,
+    now: &Plan,
+    commands: bool,
+) -> std::fmt::Result {
     let mut lines = Vec::new();
     // More free memory changes nothing for an engine that does not run here.
     let able = |a: &Ability| run::engine_for(*a).runs_on(os).is_ok();
@@ -215,7 +262,8 @@ fn right_now(o: &mut String, os: &Os, catalog: &Catalog, best: &Plan, now: &Plan
             true => {
                 let other = name(catalog, &have.model_id, &have.variant_id);
                 let command = format!("backbone pull {}:{}", have.model_id, have.variant_id);
-                (label, format!("{wanted}. {other} would start now:"), Some(command))
+                let end = if commands { ":" } else { "." };
+                (label, format!("{wanted}. {other} would start now{end}"), commands.then_some(command))
             }
             false => (label, format!("{wanted}. No model is small enough to start now."), None),
         });
@@ -380,7 +428,9 @@ mod tests {
                 "{name}\n{text}"
             );
             let text = report(&p, &c, &best, Some(&best));
-            assert!(text.lines().all(|l| l.len() <= WIDTH && l.is_ascii()), "{name}\n{text}");
+            // An address stays in one piece, so that it can be opened.
+            let short = |l: &str| l.len() <= WIDTH || l.trim_start().starts_with("https://");
+            assert!(text.lines().all(|l| short(l) && l.is_ascii()), "{name}\n{text}");
             // More text never needs less memory, so the filled part has no holes.
             for c in &all {
                 assert!(c.cells.windows(2).all(|w| w[1].is_none() || w[0] < w[1]), "{name}");

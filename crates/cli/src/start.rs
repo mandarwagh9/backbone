@@ -51,6 +51,8 @@ impl Start {
 #[derive(Debug, PartialEq)]
 enum Answer {
     Recommended,
+    /// The best that start with the memory that is free now.
+    Now,
     Small,
     Stop,
 }
@@ -70,9 +72,10 @@ pub fn start(catalog: Catalog, options: Start) -> Result<(), String> {
 
     eprintln!("Looking at this computer ...\n");
     let store = Store::new(paths::models());
-    let (best, _, profile) = live_plan(&catalog, false);
+    let (best, now, profile) = live_plan(&catalog, false);
     let able = |a: Ability| run::engine_for(a).runs_on(&profile.os).is_ok();
     let recommended = names(&best, able);
+    let starts_now = starting_now(&best, &now, able);
     let mut small = SMALL.map(String::from).to_vec();
     small.retain(|n| models::by_name(&catalog, n).is_ok_and(|(m, _)| m.abilities.iter().any(|a| able(*a))));
     // One engine for text and questions about pictures, one that makes pictures.
@@ -95,6 +98,7 @@ pub fn start(catalog: Catalog, options: Start) -> Result<(), String> {
     };
     let (all, least) = (to_go(&recommended)?, to_go(&small)?);
     eprint!("{}", recommend::short(&profile, &catalog, &best));
+    eprint!("{}", recommend::too_little_now(&profile.os, &catalog, &best, &now));
 
     if small.is_empty() {
         return Err("none of the engines runs on this system".into());
@@ -105,14 +109,19 @@ pub fn start(catalog: Catalog, options: Start) -> Result<(), String> {
         () if all == 0 || options.yes => Answer::Recommended,
         () => {
             eprintln!("\nDownload: {}, kept in {}", gib(all), paths::display(store.dir()));
+            let less = starts_now.as_ref().filter(|n| **n != small);
+            if let Some(names) = less {
+                eprintln!("Those that start with the memory that is free now: {}", gib(to_go(names)?));
+            }
             if least < all {
                 eprintln!("Smaller models for a first try, with weaker answers: {}", gib(least));
             }
-            ask(least < all)?
+            ask(less.is_some(), least < all)?
         }
     };
     let chosen = match answer {
         Answer::Recommended => recommended,
+        Answer::Now => starts_now.expect("only offered when there are some"),
         Answer::Small => small,
         Answer::Stop => return Err("stopped. Nothing was downloaded".into()),
     };
@@ -154,16 +163,28 @@ fn names(plan: &Plan, able: impl Fn(Ability) -> bool) -> Vec<String> {
     out
 }
 
-fn ask(offer_small: bool) -> Result<Answer, String> {
+/// What to download to begin at once, when a recommended model needs more memory than is free now.
+/// `None` when all of them start, and when nothing that writes text would.
+fn starting_now(best: &Plan, now: &Plan, able: impl Fn(Ability) -> bool) -> Option<Vec<String>> {
+    let fits = |a: Ability| now.pick(a).is_some_and(|p| p.fits);
+    let mut less = now.clone();
+    less.picks.retain(|p| p.fits);
+    let less = names(&less, &able);
+    (fits(Ability::Text) && less != names(best, able)).then_some(less)
+}
+
+fn ask(offer_now: bool, offer_small: bool) -> Result<Answer, String> {
     if !stdin().is_terminal() {
         return Err("there is nobody to ask. Run it again with --yes or --small".into());
     }
+    let now = if offer_now { ", f for those that fit now" } else { "" };
     let small = if offer_small { ", s for the smaller models" } else { "" };
     loop {
-        let Some(line) = line(&format!("\nStart? Press Enter to download{small}, n to stop: ")) else {
+        let question = format!("\nStart? Press Enter to download{now}{small}, n to stop: ");
+        let Some(line) = line(&question) else {
             return Ok(Answer::Stop);
         };
-        if let Some(answer) = understand(&line, offer_small) {
+        if let Some(answer) = understand(&line, offer_now, offer_small) {
             return Ok(answer);
         }
     }
@@ -188,9 +209,10 @@ pub fn runs() -> bool {
     answers(serve::PORT)
 }
 
-fn understand(line: &str, offer_small: bool) -> Option<Answer> {
+fn understand(line: &str, offer_now: bool, offer_small: bool) -> Option<Answer> {
     match line.trim().to_lowercase().as_str() {
         "" | "y" | "yes" => Some(Answer::Recommended),
+        "f" if offer_now => Some(Answer::Now),
         "s" | "small" if offer_small => Some(Answer::Small),
         "n" | "no" | "q" => Some(Answer::Stop),
         _ => None,
@@ -236,12 +258,35 @@ mod tests {
 
     #[test]
     fn enter_means_yes_and_unclear_words_are_asked_again() {
-        assert_eq!(understand("\r\n", true), Some(Answer::Recommended));
-        assert_eq!(understand(" Y\n", true), Some(Answer::Recommended));
-        assert_eq!(understand("s\n", true), Some(Answer::Small));
-        assert_eq!(understand("s\n", false), None);
-        assert_eq!(understand("No\n", true), Some(Answer::Stop));
-        assert_eq!(understand("what?\n", true), None);
+        assert_eq!(understand("\r\n", true, true), Some(Answer::Recommended));
+        assert_eq!(understand(" Y\n", true, true), Some(Answer::Recommended));
+        assert_eq!(understand("s\n", false, true), Some(Answer::Small));
+        assert_eq!(understand("s\n", true, false), None);
+        assert_eq!(understand("f\n", true, false), Some(Answer::Now));
+        assert_eq!(understand("f\n", false, true), None);
+        assert_eq!(understand("No\n", true, true), Some(Answer::Stop));
+        assert_eq!(understand("what?\n", true, true), None);
+    }
+
+    /// With many programs open on the reference laptop.
+    #[test]
+    fn a_model_that_would_not_start_is_told_before_the_download() {
+        let laptop = include_str!("../../../fixtures/profiles/laptop-core-ultra-5-125h.json");
+        let (profile, catalog) = (Profile::from_json(laptop).unwrap(), crate::catalog());
+        let best = backbone_planner::plan(&profile, &catalog, &Default::default());
+        let with_free = |gib: u64| {
+            let live = LiveState { ram_available_bytes: gib << 30, ..Default::default() };
+            let now = backbone_planner::plan_now(&profile, &live, &catalog, &Default::default());
+            let text = recommend::too_little_now(&profile.os, &catalog, &best, &now);
+            (starting_now(&best, &now, |_| true), text.split_whitespace().collect::<Vec<_>>().join(" "))
+        };
+        assert_eq!(with_free(14), (None, String::new()));
+        let (names, text) = with_free(4);
+        assert_eq!(names.unwrap()[0], "qwen3.5-2b:q4_k_m");
+        assert!(text.contains("Right now only 3.25 GiB is free"), "{text}");
+        assert!(text.contains("(q4_k_m) would start now.") && !text.contains("backbone pull"), "{text}");
+        let (names, text) = with_free(1);
+        assert!(names.is_none() && text.contains("No model is small enough to start now."), "{text}");
     }
 
     #[test]

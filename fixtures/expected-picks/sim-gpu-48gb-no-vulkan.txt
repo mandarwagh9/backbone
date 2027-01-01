@@ -1,11 +1,12 @@
 budget    46.00 GiB: 46.0 GiB on the graphics card, after a safety margin
-loaded    Together, 57.35 GiB to download
-text      qwen4-35b-a3b q8_0 on gpu0, 39.96 GiB, context 131072, experimental
-          passed over glm-5.3-flash q4_k_xl: needs about 193.9 GiB
-vision    qwen4-35b-a3b q8_0 on gpu0, 39.96 GiB, context 131072, experimental
+loaded    Together, 34.24 GiB to download
+text      qwen4-35b-a3b q4_k_m on gpu0, 26.36 GiB, context 131072, experimental
+          passed over glm-5.3-flash q4_k_xl: needs about 193.3 GiB
+vision    qwen4-35b-a3b q4_k_m on gpu0, 26.36 GiB, context 131072, experimental
 image     sdxs-512 q8_0 on cpu, 1.01 GiB
           passed over flux.2-klein-4b q2_k: would take too long without a GPU
-note      Backbone has never run on an NVIDIA card. A model may fail to load, or be slower than it should.
+offer     muse-glimmer-1.5-30b q5_k_m on gpu, 20.23 GiB, context 32768
+note      Backbone has run on two NVIDIA cards so far, a GTX 1080 Ti and a Tesla T4. A model may fail to load, or be slower than it should.
 note      Pictures cannot use NVIDIA L40S here, because the engine for them needs Vulkan, and the driver does not offer it. NVIDIA's full graphics driver includes Vulkan. Drivers installed only for computing often leave it out.
-note      Qwen4 35B A3B reads a table of 20.3 GiB from the drive while it writes, so its files belong on an SSD.
-note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q8_0).
+note      Qwen4 35B A3B reads a table of 10.7 GiB from the drive while it writes, so its files belong on an SSD.
+note      Not yet test-loaded by Backbone's makers: Qwen4 35B A3B (q4_k_m).

@@ -50,11 +50,11 @@ def outline(folder, file, first):
     return path
 
 
-def engine_sum(program, weights, pictures, context, extra=()):
+def engine_sum(program, weights, pictures, context, extra=(), port=8797):
     """MiB as (model, text, working memory) on the graphics card and in RAM, and of the part for pictures."""
     line = [program, "--model", weights, "--mmproj", pictures, "--image-max-tokens", "1024", "--ctx-size", context,
             "--parallel", "4", "--kv-unified", "--n-gpu-layers", "all", "--lazy-mode", "on", "--cache-ram", "0",
-            "--ctx-checkpoints", "4", "--offline", "--port", "8797", "--log-verbosity", "4", "--log-colors", "off", *extra]
+            "--ctx-checkpoints", "4", "--offline", "--port", port, "--log-verbosity", "4", "--log-colors", "off", *extra]
     server = subprocess.Popen([str(x) for x in line], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               encoding="utf-8", errors="replace")
     threading.Timer(60, server.kill).start()
@@ -81,8 +81,9 @@ def main():
     models = [m for m in catalog["models"] if "text" in m["abilities"] and m["id"] != "glm-5.3-flash"]
     files = {}
     for m in models:
-        # The other files of a dense model differ only in the size of the weights.
-        for v in m["variants"] if m["variants"][0].get("parts") else m["variants"][:1]:
+        # The other files of a dense model differ only in the size of the weights, when one maker made all.
+        makers = {f["repo"] for v in m["variants"] for f in v["files"] if f["role"] == "weights"}
+        for v in m["variants"] if m["variants"][0].get("parts") or len(makers) > 1 else m["variants"][:1]:
             weights = [f for f in v["files"] if f["role"].startswith("weights")]
             pictures = next(f for f in v["files"] if f["role"] == "vision_projector")
             files[m["id"], v["id"]] = (m, v, weights, pictures)
@@ -105,8 +106,10 @@ def main():
 
     print(f"  {'GiB, with ' + str(CONTEXT) + ' tokens of text':<44}{'plan':>8}{'engine':>9}")
     place = lambda id, f: folder / id / Path(f["path"]).name
-    for (id, variant), (m, v, weights, pictures) in files.items():
-        card, ram, picture = engine_sum(program, place(id, weights[0]), place(id, pictures), CONTEXT)
+    ask = lambda job: engine_sum(program, place(job[1][0], job[2][2][0]), place(job[1][0], job[2][3]), CONTEXT, port=8797 + job[0])
+    with ThreadPoolExecutor(3) as pool:
+        sums = list(pool.map(ask, ((i, key, f) for i, (key, f) in enumerate(files.items()))))
+    for ((id, variant), (m, v, weights, pictures)), (card, ram, picture) in zip(files.items(), sums):
         aside = v.get("parts") or {"on_drive_bytes": 0, "unused_bytes": 0}
         loaded = sum(f["bytes"] for f in weights) - aside["on_drive_bytes"] - aside["unused_bytes"]
         size = m["sizing"]
@@ -121,12 +124,20 @@ def main():
         profile = HERE.parent / "fixtures/profiles" / f"{name}.json"
         out = subprocess.run([backbone, "plan", "--json", "--profile", str(profile)], capture_output=True, text=True)
         offer = json.loads(out.stdout)["offer"]
-        id, variant, layers = offer["model_id"], offer["variant_id"], offer["expert_layers_in_ram"]
+        id, variant, layers = offer["model_id"], offer["variant_id"], offer.get("expert_layers_in_ram", 0)
         _, v, weights, pictures = files[id, variant]
         card, ram, picture = engine_sum(program, place(id, weights[0]), place(id, pictures),
-                                        offer["context_tokens"], ["--n-cpu-moe", layers])
+                                        offer["context_tokens"], ["--n-cpu-moe", layers] if layers else [])
+        beyond = max(BEYOND.values())
+        if offer.get("pictures_in_ram"):
+            what = f"{name}, {variant}, pictures in RAM"
+            compare(f"{what}: card", offer["memory_bytes"], (sum(card) + beyond) * MIB)
+            # The plan counts the working memory for pictures on the card. Here it is part of the 768 MiB
+            # that it adds for the engine.
+            compare(f"{what}: RAM", offer["ram_bytes"], (sum(ram) + picture) * MIB, 0.2)
+            continue
         what = f"{name}, {variant}, {layers} layers"
-        compare(f"{what}: card", offer["memory_bytes"], (sum(card) + picture + max(BEYOND.values())) * MIB)
+        compare(f"{what}: card", offer["memory_bytes"], (sum(card) + picture + beyond) * MIB)
         # What the engine takes for itself in RAM is an estimate, and is not in its sum. The layers differ
         # in size, and the plan counts high for the RAM.
         compare(f"{what}: RAM", offer["ram_bytes"] - 768 * MIB, sum(ram) * MIB - v["parts"]["on_drive_bytes"], 0.1)

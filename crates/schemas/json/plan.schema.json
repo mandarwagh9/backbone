@@ -20,7 +20,7 @@
       }
     },
     "offer": {
-      "description": "A better language model that this computer could hold in a way that nobody has tried. It is not\npart of `picks` or of `download_bytes`, and runs only when it is asked for.",
+      "description": "A better language model that nobody has tried yet, or not in the way that this computer could hold\nit. It is not part of `picks` or of `download_bytes`, and runs only when it is asked for.",
       "anyOf": [
         {
           "$ref": "#/$defs/Pick"
@@ -90,6 +90,10 @@
         "explanation": {
           "description": "How the number was reached, in words.",
           "type": "string"
+        },
+        "on_cards": {
+          "description": "True for graphics cards with memory of their own. There, the table for reading words stays in RAM\nand is not part of what a model needs.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -190,11 +194,15 @@
         "model_id": {
           "type": "string"
         },
+        "pictures_in_ram": {
+          "description": "The part that reads pictures stays in RAM and runs on the processor, while the rest of the model is\non a graphics card.",
+          "type": "boolean"
+        },
         "placement": {
           "$ref": "#/$defs/Placement"
         },
         "ram_bytes": {
-          "description": "The RAM for them, on top of `memory_bytes`.",
+          "description": "The RAM for these parts, on top of `memory_bytes`.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0

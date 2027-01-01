@@ -189,6 +189,8 @@ pub struct Settings {
     pub devices: Vec<String>,
     /// Of a mixture-of-experts model on a card, the experts of this many layers stay in RAM.
     pub expert_layers_in_ram: u32,
+    /// The part that reads pictures stays in RAM and runs on the processor.
+    pub pictures_in_ram: bool,
     /// All experts stay in RAM instead, and the engine copies those in use to the card.
     pub expert_cache: bool,
     /// The model has a table that the engine should read from the drive as it goes. On a GPU that shares
@@ -198,14 +200,21 @@ pub struct Settings {
     pub threads: Option<u32>,
     /// Conversations at the same time. They share the context.
     pub parallel: u32,
+    /// For a model that always thinks before it answers: the most tokens of thoughts when nobody asked
+    /// for any.
+    pub always_thinks: Option<u32>,
 }
 
 /// A running model. It stops when this is dropped.
 pub struct Server {
     process: Tied,
     line: Line,
-    /// Lets the model think before each answer in [`Server::chat`], and takes the pieces of its thoughts.
+    /// Lets the model think before each answer in [`Server::chat`].
+    pub think: bool,
+    /// Takes the pieces of its thoughts. Some models think without being asked.
     pub on_thought: Option<fn(&str)>,
+    /// With the same number, the same question gets the same answer on the same computer.
+    pub seed: Option<u32>,
 }
 
 /// The way to talk to a running model. Copies can be used from several threads.
@@ -215,10 +224,64 @@ pub struct Line {
     key: String,
     log: PathBuf,
     agent: ureq::Agent,
+    pub thinking: Thinking,
+}
+
+/// What a model knows about thinking before it answers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Thinking {
+    /// The levels of effort in its chat template, as the engine lists them. Empty when it has none.
+    pub levels: Vec<String>,
+    /// As in [`Settings::always_thinks`].
+    pub always: Option<u32>,
+}
+
+/// How to ask a model for the thoughts that somebody wants.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Effort {
+    pub thinks: bool,
+    pub level: Option<String>,
+    pub most_tokens: Option<u32>,
+}
+
+/// The levels that programs ask for, from little to much.
+const LEVELS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+impl Thinking {
+    /// `wanted` is a level, or `None` when nobody asked for thoughts. The engine refuses a level that the
+    /// model does not know, so it becomes the nearest one, and the higher of two that are equally near.
+    /// `limit` is for thoughts and answer together. Thoughts that nobody asked for leave half of it.
+    pub fn effort(&self, wanted: Option<&str>, limit: Option<u32>) -> Effort {
+        let wanted = wanted.filter(|w| !["none", "off", "minimal"].contains(w));
+        let place = |level: &str| LEVELS.iter().position(|l| *l == level);
+        let nearest = |wanted: &str| {
+            let Some(at) = place(wanted).filter(|_| !self.levels.iter().any(|l| l == wanted)) else {
+                return wanted.to_string();
+            };
+            let known = self.levels.iter().filter_map(|l| Some((place(l)?, l)));
+            known.min_by_key(|(i, _)| (i.abs_diff(at), *i < at)).map_or(wanted.into(), |(_, l)| l.clone())
+        };
+        match (wanted, self.always) {
+            (Some(level), _) => Effort { thinks: true, level: Some(nearest(level)), most_tokens: None },
+            (None, Some(most)) => {
+                let level = (!self.levels.is_empty()).then(|| nearest("low"));
+                let most_tokens = Some(limit.map_or(most, |l| most.min(l / 2)));
+                Effort { thinks: true, level, most_tokens }
+            }
+            (None, None) => Effort::default(),
+        }
+    }
+
+    /// The limit that leaves room for an answer of so many tokens, when nobody asks for thoughts.
+    pub fn room_for(&self, answer: u32) -> u32 {
+        if self.always.is_some() { answer.max(128).saturating_mul(2) } else { answer }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reply {
+    /// What the model wrote before its answer, when it thought.
+    pub thoughts: String,
     pub text: String,
     pub prompt_tokens: u32,
     pub tokens: u32,
@@ -347,7 +410,8 @@ fn arguments(s: &Settings, port: u16) -> Vec<String> {
         // Bounds the time and memory for one image. Larger pictures are scaled down.
         add("--image-max-tokens", "1024".into());
         // Where the image part runs. Without this it would still pick a GPU.
-        add("--mmproj-device", s.devices.first().cloned().unwrap_or("none".into()));
+        let card = s.devices.first().filter(|_| !s.pictures_in_ram);
+        add("--mmproj-device", card.cloned().unwrap_or("none".into()));
     }
     if let Some(n) = s.threads {
         add("--threads", n.to_string());
@@ -388,8 +452,16 @@ impl Server {
         let process = Tied::spawn(&mut c).map_err(|e| format!("{}: {e}", program.display()))?;
         let mut server = Server {
             process,
-            line: Line { url: format!("http://127.0.0.1:{port}"), key, log: log.into(), agent: agent() },
+            line: Line {
+                url: format!("http://127.0.0.1:{port}"),
+                key,
+                log: log.into(),
+                agent: agent(),
+                thinking: Thinking { levels: Vec::new(), always: settings.always_thinks },
+            },
+            think: false,
             on_thought: None,
+            seed: None,
         };
         let start = Instant::now();
         loop {
@@ -405,10 +477,20 @@ impl Server {
             }
             // An engine that takes the question and is silent must not use up more than the limit.
             if server.line.get("/health", left.min(Duration::from_secs(5))) == Some(200) {
+                server.line.thinking.levels = server.line.levels();
                 return Ok(server);
             }
             thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    pub fn thinking(&self) -> &Thinking {
+        &self.line.thinking
+    }
+
+    /// Whether it thinks before an answer in [`Server::chat`].
+    pub fn thinks(&self) -> bool {
+        self.think || self.line.thinking.always.is_some()
     }
 
     /// Sends a conversation and passes each piece of the answer to `on_text` as it arrives.
@@ -418,15 +500,65 @@ impl Server {
         max_tokens: Option<u32>,
         on_text: &mut dyn FnMut(&str),
     ) -> Result<Reply, String> {
-        let body = json!({
+        let mut body = self.body(messages, max_tokens);
+        body["stream"] = true.into();
+        body["stream_options"] = json!({ "include_usage": true });
+        let reply = self.send(&body, on_text)?;
+        if !reply.only_thought() {
+            return Ok(reply);
+        }
+        // It ended in the middle of its thoughts. Now it has to answer.
+        go_on(&mut body, &reply.thoughts);
+        let rest = self.send(&body, on_text)?;
+        Ok(Reply {
+            thoughts: reply.thoughts,
+            tokens: reply.tokens + rest.tokens,
+            prompt_tokens: reply.prompt_tokens,
+            prompt_seconds: reply.prompt_seconds,
+            ..rest
+        })
+    }
+
+    /// Sends a conversation with tools in OpenAI's form. Gives back the message of the model, which holds
+    /// its words in `content` and what it wants to call in `tool_calls`.
+    pub fn with_tools(
+        &mut self,
+        messages: &[Value],
+        tools: &Value,
+        max_tokens: u32,
+    ) -> Result<Value, String> {
+        let mut body = self.body(messages, Some(max_tokens));
+        body["tools"] = tools.clone();
+        let text =
+            self.ask(&body)?.body_mut().read_to_string().map_err(|e| self.line.explain(&e.to_string()))?;
+        let mut answer: Value =
+            serde_json::from_str(&text).map_err(|e| format!("unreadable answer ({e})"))?;
+        Ok(answer["choices"][0]["message"].take())
+    }
+
+    fn body(&self, messages: &[Value], max_tokens: Option<u32>) -> Value {
+        // As on the page.
+        let effort = self.line.thinking.effort(self.think.then_some("medium"), max_tokens);
+        let mut body = json!({
             "messages": messages,
             // Without a limit, an answer ends at the latest when the memory for text is full.
             "max_tokens": max_tokens,
-            "chat_template_kwargs": { "enable_thinking": self.on_thought.is_some() },
-            "stream": true,
-            "stream_options": { "include_usage": true },
+            "chat_template_kwargs": { "enable_thinking": effort.thinks },
         });
-        let mut response = self.line.send("/v1/chat/completions", &body)?;
+        if let Some(level) = effort.level {
+            body["reasoning_effort"] = level.into();
+        }
+        if let Some(most) = effort.most_tokens {
+            body["thinking_budget_tokens"] = most.into();
+        }
+        if let Some(seed) = self.seed {
+            body["seed"] = seed.into();
+        }
+        body
+    }
+
+    fn ask(&mut self, body: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
+        let mut response = self.line.send("/v1/chat/completions", body)?;
         if response.status().as_u16() != 200 {
             let text = response.body_mut().read_to_string().unwrap_or_default();
             let message = serde_json::from_str::<Value>(&text)
@@ -435,6 +567,11 @@ impl Server {
                 .unwrap_or(text);
             return Err(format!("the engine refused the request: {message}"));
         }
+        Ok(response)
+    }
+
+    fn send(&mut self, body: &Value, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+        let mut response = self.ask(body)?;
         let on_thought = self.on_thought.unwrap_or(|_| {});
         read_reply(BufReader::new(response.body_mut().as_reader()), on_text, on_thought)
             .map_err(|e| self.line.explain(&e))
@@ -481,10 +618,22 @@ impl Line {
 
     /// The HTTP status of an answer that came in time.
     fn get(&self, path: &str, limit: Duration) -> Option<u16> {
+        Some(self.look(path, limit)?.status().as_u16())
+    }
+
+    fn look(&self, path: &str, limit: Duration) -> Option<ureq::http::Response<ureq::Body>> {
         let request = self.agent.get(format!("{}{path}", self.url));
         let request = request.header("Authorization", format!("Bearer {}", self.key));
-        let answer = request.config().timeout_global(Some(limit)).build().call();
-        Some(answer.ok()?.status().as_u16())
+        request.config().timeout_global(Some(limit)).build().call().ok()
+    }
+
+    /// The levels of effort that the chat template of the model knows.
+    fn levels(&self) -> Vec<String> {
+        let answer = self.look("/props", Duration::from_secs(5));
+        let text = answer.and_then(|mut a| a.body_mut().read_to_string().ok()).unwrap_or_default();
+        let props: Value = serde_json::from_str(&text).unwrap_or_default();
+        let levels = props["chat_template_caps"]["reasoning_effort_levels"].as_array();
+        levels.into_iter().flatten().filter_map(|l| Some(l.as_str()?.to_string())).collect()
     }
 
     fn send(&self, path: &str, body: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
@@ -508,10 +657,55 @@ impl Line {
         })
     }
 
-    /// Adds the engine's last words to a message.
+    /// Adds the engine's last words to a message, or that memory ran out.
     pub fn explain(&self, message: &str) -> String {
-        last_lines(&self.log, message)
+        let log = fs::read(&self.log).unwrap_or_default();
+        match no_memory(&String::from_utf8_lossy(&log)) {
+            Some(line) => format!("{message}: {NO_MEMORY}. The engine said:\n  {line}"),
+            None => last_lines(&self.log, message),
+        }
     }
+}
+
+const NO_MEMORY: &str = "there was not enough free memory";
+
+/// Whether memory ran out, by the message of a failure here.
+pub fn lacked_memory(message: &str) -> bool {
+    message.contains(NO_MEMORY)
+}
+
+/// The line in which an engine or a driver says so. Its last lines are about something else.
+fn no_memory(log: &str) -> Option<&str> {
+    // Vulkan and llama.cpp itself (seen), CUDA, Metal, and C++ on Windows and elsewhere.
+    const SIGNS: [&str; 7] = [
+        "outofdevicememory",
+        "outofhostmemory",
+        "failed to allocate",
+        "out of memory",
+        "insufficient memory",
+        "bad allocation",
+        "bad_alloc",
+    ];
+    let says_so = |line: &&str| {
+        let line = line.to_ascii_lowercase();
+        SIGNS.iter().any(|s| line.contains(s))
+    };
+    log.lines().find(says_so).map(str::trim)
+}
+
+impl Reply {
+    /// The model ended by itself before it wrote an answer.
+    fn only_thought(&self) -> bool {
+        self.text.trim().is_empty() && !self.thoughts.trim().is_empty() && !self.cut_off
+    }
+}
+
+/// Makes a request for the answer that follows these thoughts.
+fn go_on(body: &mut Value, thoughts: &str) {
+    let so_far = json!({ "role": "assistant", "content": "", "reasoning_content": thoughts });
+    body["messages"].as_array_mut().expect("a list of messages").push(so_far);
+    body["add_generation_prompt"] = false.into();
+    body["continue_final_message"] = "content".into();
 }
 
 #[derive(Deserialize)]
@@ -530,7 +724,7 @@ fn read_reply(
     on_text: &mut dyn FnMut(&str),
     on_thought: fn(&str),
 ) -> Result<Reply, String> {
-    let (mut text, mut timings, mut cut_off) = (String::new(), None, false);
+    let (mut thoughts, mut text, mut timings, mut cut_off) = (String::new(), String::new(), None, false);
     for line in stream.lines() {
         let line = line.map_err(|e| format!("the answer broke off ({e})"))?;
         let Some(data) = line.strip_prefix("data: ") else { continue };
@@ -543,6 +737,7 @@ fn read_reply(
         }
         let choice = &v["choices"][0];
         if let Some(piece) = choice["delta"]["reasoning_content"].as_str() {
+            thoughts.push_str(piece);
             on_thought(piece);
         }
         if let Some(piece) = choice["delta"]["content"].as_str() {
@@ -556,6 +751,7 @@ fn read_reply(
     }
     let t = timings.ok_or("the answer broke off before it was complete")?;
     Ok(Reply {
+        thoughts,
         text,
         prompt_tokens: t.prompt_n + t.cache_n,
         tokens: t.predicted_n,
@@ -601,10 +797,12 @@ mod tests {
             context_tokens: 4096,
             devices: vec![],
             expert_layers_in_ram: 30,
+            pictures_in_ram: false,
             expert_cache: false,
             table_on_drive: false,
             threads: Some(4),
             parallel: 1,
+            always_thinks: None,
         };
         let line = arguments(&s, 1).join(" ");
         assert!(line.contains("--device none --n-gpu-layers 0"), "{line}");
@@ -630,14 +828,19 @@ mod tests {
             context_tokens: 4096,
             devices: vec![],
             expert_layers_in_ram: 0,
+            pictures_in_ram: false,
             expert_cache: false,
             table_on_drive: false,
             threads: None,
             parallel: 1,
+            always_thinks: None,
         };
         assert!(arguments(&s, 1).join(" ").contains("--mmproj-device none"));
         s.devices = vec!["Vulkan1".into()];
         assert!(arguments(&s, 1).join(" ").contains("--mmproj-device Vulkan1"));
+        s.pictures_in_ram = true;
+        let all = arguments(&s, 1).join(" ");
+        assert!(all.contains("--mmproj-device none") && all.contains("--device Vulkan1"), "{all}");
         s.projector = None;
         assert!(!arguments(&s, 1).join(" ").contains("mmproj"));
     }
@@ -675,6 +878,82 @@ mod tests {
         assert!(read_reply(half.as_bytes(), &mut |_| {}, |_| {}).is_err());
         let failed = "data: {\"error\":{\"message\":\"out of memory\"}}\n\n";
         assert!(read_reply(failed.as_bytes(), &mut |_| {}, |_| {}).unwrap_err().contains("out of memory"));
+    }
+
+    fn levels(list: &[&str]) -> Thinking {
+        Thinking { levels: list.iter().map(|l| l.to_string()).collect(), always: None }
+    }
+
+    /// The levels are those that b13815 lists for the two templates.
+    #[test]
+    fn a_level_that_the_model_does_not_know_becomes_the_nearest_one() {
+        let (qwen4, muse) = (levels(&["low", "high", "xhigh"]), levels(&["low", "medium", "high", "xhigh"]));
+        for (wanted, by_qwen4, by_muse) in [
+            ("low", "low", "low"),
+            ("medium", "high", "medium"),
+            ("high", "high", "high"),
+            ("xhigh", "xhigh", "xhigh"),
+            ("max", "xhigh", "xhigh"),
+        ] {
+            for (model, expected) in [(&qwen4, by_qwen4), (&muse, by_muse)] {
+                let effort = model.effort(Some(wanted), None);
+                assert!(effort.thinks && effort.most_tokens.is_none());
+                assert_eq!(effort.level.as_deref(), Some(expected), "{wanted}");
+            }
+        }
+        // Without a list, and a word that only the program knows.
+        assert_eq!(levels(&[]).effort(Some("medium"), None).level.as_deref(), Some("medium"));
+        assert_eq!(qwen4.effort(Some("ultra"), None).level.as_deref(), Some("ultra"));
+    }
+
+    #[test]
+    fn a_model_that_always_thinks_does_so_briefly_when_nobody_asks() {
+        let usual = levels(&["low", "high"]);
+        let always = Thinking { always: Some(2048), ..usual.clone() };
+        let brief = Effort { thinks: true, level: Some("low".into()), most_tokens: Some(2048) };
+        for unasked in [None, Some("none"), Some("off"), Some("minimal")] {
+            assert_eq!(usual.effort(unasked, None), Effort::default());
+            assert_eq!(always.effort(unasked, None), brief);
+        }
+        assert_eq!(always.effort(Some("high"), Some(100)).most_tokens, None);
+        // A short answer has room beside the thoughts.
+        assert_eq!(always.effort(None, Some(100)).most_tokens, Some(50));
+        assert_eq!((usual.room_for(24), always.room_for(24), always.room_for(512)), (24, 256, 1024));
+    }
+
+    /// The lines are from b13815 on the reference laptop, with a text that was much too long.
+    #[test]
+    fn running_out_of_memory_is_told_from_other_failures() {
+        let log = "ggml_vulkan: Device memory allocation of size 2662596608 failed.\n\
+                   ggml_vulkan: vk::Device::allocateMemory: ErrorOutOfDeviceMemory\n\
+                   0.12.941.999 E srv  server_run_i: exiting due to model loading error\n";
+        assert!(no_memory(log).unwrap().ends_with("ErrorOutOfDeviceMemory"));
+        assert!(no_memory("CUDA error: out of memory").is_some());
+        assert!(no_memory("error loading model: unknown model architecture: 'x'\n").is_none());
+        let file = std::env::temp_dir().join(format!("backbone-memory-{}.log", std::process::id()));
+        fs::write(&file, log).unwrap();
+        let (url, key) = Default::default();
+        let line = Line { url, key, log: file.clone(), agent: agent(), thinking: Thinking::default() };
+        let (short, other) = (line.explain("the model did not load"), last_lines(&file, "x"));
+        fs::remove_file(&file).unwrap();
+        assert!(lacked_memory(&short) && !lacked_memory(&other), "{short}");
+    }
+
+    #[test]
+    fn thoughts_without_an_answer_are_known() {
+        let stream = |end: &str| {
+            format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"reasoning_content\":\"hm\"}},\"finish_reason\":\"{end}\"}}]}}\n\n\
+                 data: {{\"choices\":[],\"timings\":{{\"prompt_n\":1,\"prompt_ms\":1.0,\"predicted_n\":2,\"predicted_per_second\":1.0}}}}\n\n"
+            )
+        };
+        let read = |end| read_reply(stream(end).as_bytes(), &mut |_| {}, |_| {}).unwrap();
+        assert!(read("stop").only_thought() && read("stop").thoughts == "hm");
+        assert!(!read("length").only_thought(), "a limit is a limit");
+        let mut body = json!({ "messages": [{ "role": "user", "content": "hi" }] });
+        go_on(&mut body, "hm");
+        assert_eq!(body["messages"][1]["reasoning_content"], "hm");
+        assert_eq!(body["continue_final_message"], "content");
     }
 
     /// Written after the engine's source code, which names the GPUs of a Mac this way.

@@ -6,7 +6,7 @@
 pub mod gpu;
 mod host;
 
-pub use gpu::init;
+pub use gpu::{init, nvidia_memory_used};
 
 use backbone_schemas::{Cpu, Document, LiveState, Origin, Os, Profile, Ram, Warning};
 use std::path::{Path, PathBuf};

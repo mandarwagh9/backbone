@@ -116,6 +116,15 @@ test("settings", () => {
   assert.deepEqual(tree.differences(c), ["own instructions", "temperature 0", "at most 4,000 tokens", "seed 5"]);
 });
 
+test("thoughts without an answer", () => {
+  const asked = [{ role: "user", content: "why?" }];
+  const last = tree.afterThoughts(asked, "hm").at(-1);
+  assert.deepEqual(last, { role: "assistant", content: "", reasoning_content: "hm" });
+  assert.equal(asked.length, 1, "the question stays as it was");
+  const body = tree.goingOn({ reasoning_effort: "medium", seed: 5 });
+  assert.deepEqual(body, { seed: 5, add_generation_prompt: false, continue_final_message: "content" });
+});
+
 test("how full the context is", () => {
   const { c, a2, q2 } = talk();
   assert.deepEqual(tree.used(c), { tokens: 100, exact: true });

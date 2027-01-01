@@ -1,7 +1,7 @@
 //! `backbone check`: tries everything once and writes a report that a tester can read and pass on.
 //! Nothing is sent anywhere.
 
-use crate::{doctor, engine, images, models, paths, recommend, run, tune::today};
+use crate::{doctor, engine, guard, images, models, paths, peak, questions, recommend, run, tune::today};
 use backbone_engines::llama;
 use backbone_planner::plan;
 use backbone_schemas::*;
@@ -12,6 +12,7 @@ use std::{
     fs,
     io::{IsTerminal, stdin},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::Instant,
 };
 
@@ -31,6 +32,9 @@ pub struct Check {
     /// Try the model that `backbone plan` lists under "Also possible", with a part of it in RAM. Large
     #[arg(long, conflicts_with = "recommended")]
     also_possible: bool,
+    /// Try this model of `backbone list`, for example to compare two on your computer
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["recommended", "also_possible"])]
+    model: Option<String>,
     /// Do not ask before downloading
     #[arg(long)]
     yes: bool,
@@ -85,15 +89,26 @@ pub fn check(catalog: &Catalog, options: Check) -> Result<(), String> {
     let found = backbone_probe::detect(store.dir());
     let profile = &found.profile;
     let best = plan(profile, catalog, &models::drive(&store, catalog, profile, &found.live));
-    let offer = match (&best.offer, options.also_possible) {
-        (None, true) => {
+    // A language model that was asked for. The picture beside it is made by the smallest one.
+    let asked = match (&best.offer, &options.model) {
+        (_, Some(name)) => {
+            let (model, variant) = models::by_name(catalog, name)?;
+            if model.abilities.contains(&Ability::Image) {
+                return Err(format!("{} makes pictures. Name one that writes text", model.name));
+            }
+            Some(format!("{}:{}", model.id, variant.id))
+        }
+        (None, _) if options.also_possible => {
             return Err("`backbone plan` lists nothing under \"Also possible\" for this computer".into());
         }
-        (offer, wanted) => offer.as_ref().filter(|_| wanted),
+        (offer, _) => offer
+            .as_ref()
+            .filter(|_| options.also_possible)
+            .map(|o| format!("{}:{}", o.model_id, o.variant_id)),
     };
     let name = |a: Ability| {
-        if let (Some(offer), true) = (offer, a != Ability::Image) {
-            return format!("{}:{}", offer.model_id, offer.variant_id);
+        if let (Some(asked), true) = (&asked, a != Ability::Image) {
+            return asked.clone();
         }
         let pick = best.pick(a).expect("a plan names a model for every ability");
         match (options.recommended, a) {
@@ -160,7 +175,7 @@ pub fn check(catalog: &Catalog, options: Check) -> Result<(), String> {
     for (way, title) in
         [(Way::Best, "Text"), (Way::Vulkan, "Text with the Vulkan engine"), (Way::Cpu, "Text on the CPU")]
     {
-        if way == Way::Cpu && offer.is_some() {
+        if way == Way::Cpu && asked.is_some() {
             // Large, and what matters is the card.
             continue;
         }
@@ -173,6 +188,12 @@ pub fn check(catalog: &Catalog, options: Check) -> Result<(), String> {
     eprintln!("\nQuestion about a picture");
     let result = vision_step(catalog, &store, &name(Ability::Vision));
     report.step("Question about a picture", result)?;
+    // The smallest model gets few of them right anywhere, and takes its time for it.
+    if options.recommended || asked.is_some() {
+        eprintln!("\n30 questions with answers that a program can check");
+        let result = questions_step(catalog, &store, &name(Ability::Vision));
+        report.step("30 questions", result)?;
+    }
     eprintln!("\nPicture");
     if let Some(why) = blocked(Ability::Image) {
         eprintln!("  not on this system: {why}");
@@ -233,9 +254,17 @@ fn two_engines(profile: &Profile, pick: &Pick) -> bool {
     engine::on(profile, pick.ability, &pick.placement).cuda && engine::has_vulkan(profile, &pick.placement)
 }
 
+/// What was started before, as the name of the model and its place. The first start is slower, because
+/// the driver prepares its programs and the files come from the drive.
+static STARTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 struct Started {
     server: llama::Server,
     on_gpu: bool,
+    /// Memory where it runs, and RAM beside a card.
+    planned: (u64, u64),
+    /// Whether the plan is about memory that a card has of its own.
+    own_memory: bool,
     /// Where it runs, how long it took to load, and what Backbone remarked.
     about: String,
 }
@@ -255,6 +284,8 @@ fn start(
         return Ok(None);
     }
     title.iter().for_each(|t| eprintln!("\n{t}"));
+    let pick = &choice.pick;
+    let (planned, own_memory) = ((pick.memory_bytes, pick.ram_bytes), on_a_card(&found.profile, pick));
     let (engine, mut settings) =
         run::prepare(catalog, store, &found.profile, &choice.pick, way != Way::Vulkan)?;
     if let Some(trouble) = engine.trouble {
@@ -281,11 +312,15 @@ fn start(
         Ok(list) => list.into_iter().map(|(id, name)| format!("{id} {name}")).collect(),
         Err(e) => vec![e],
     };
+    let this = format!("{name} {} {place}", engine.release.version);
+    let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    let when = if started.contains(&this) { "again" } else { "for the first time here" };
+    started.push(this);
     let start = Instant::now();
     let server = llama::Server::start(&engine.program, &settings, &paths::logs().join("llama-server.log"))
         .map_err(|e| format!("on {place}: {e}"))?;
     let mut about = format!(
-        "{name} on {place}, context {}\nEngine: {} {}\nFree RAM before: {}\nGPUs the engine sees: {}\nLoading: {:.1} s\n",
+        "{name} on {place}, context {}\nEngine: {} {}\nFree RAM before: {}\nGPUs the engine sees: {}\nLoading {when}: {:.1} s\n",
         settings.context_tokens,
         engine.release.name,
         engine.release.version,
@@ -296,11 +331,18 @@ fn start(
     if let Some(note) = choice.note {
         about += &format!("Note: {note}\n");
     }
-    Ok(Some(Started { server, on_gpu: !settings.devices.is_empty(), about }))
+    Ok(Some(Started { server, on_gpu: !settings.devices.is_empty(), planned, own_memory, about }))
+}
+
+/// Whether a pick runs in memory that a graphics card has of its own.
+fn on_a_card(profile: &Profile, pick: &Pick) -> bool {
+    matches!(pick.placement, Placement::Gpu { .. })
+        && !guard::holds_ram(profile, &Pick { ram_bytes: 0, ..pick.clone() })
 }
 
 fn ask(server: &mut llama::Server, message: Value, limit: u32) -> Result<(String, String), String> {
     let start = Instant::now();
+    let limit = server.thinking().room_for(limit);
     let r = server.chat(&[message], Some(limit), &mut |_| {})?;
     let line = format!(
         "{} tokens at {:.1} per second, {:.1} s to read {} tokens, {:.1} s in all",
@@ -371,6 +413,21 @@ fn vision_step(catalog: &Catalog, store: &Store, name: &str) -> Result<String, S
             "{out}The answer does not fit the picture: a red circle, a blue square, a green triangle and an invoice."
         )),
     }
+}
+
+/// Shows how good a model is at short work, and how much memory it takes for text, pictures and tools.
+fn questions_step(catalog: &Catalog, store: &Store, name: &str) -> Result<String, String> {
+    let watch = peak::Watch::start();
+    let mut s = start(catalog, store, name, Ability::Vision, Way::Best, None)?
+        .expect("only the others can be skipped");
+    s.server.seed = Some(1);
+    let result = questions::ask(&mut s.server).map_err(|e| format!("{}{e}", s.about))?;
+    let memory = peak::line(watch.end(), s.planned, s.own_memory);
+    let out = format!("{}{memory}{}", s.about, result.text);
+    if result.plain == 0 {
+        return Err(format!("{out}None of the plain questions was answered right, so something is broken."));
+    }
+    Ok(out)
 }
 
 /// Small models get details wrong. This only tells an answer about the picture from nonsense.
@@ -587,7 +644,7 @@ mod tests {
         fs::write(dir.join("photo.png"), "mine").unwrap();
         let refused = |output: &str| {
             let output = dir.join(output);
-            let options = Check { recommended: false, also_possible: false, yes: false, output };
+            let options = Check { recommended: false, also_possible: false, model: None, yes: false, output };
             check(&crate::catalog(), options).unwrap_err()
         };
         let (beside, same) = (refused("photo.txt"), refused("other.png"));

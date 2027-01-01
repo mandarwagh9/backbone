@@ -3,7 +3,7 @@
 //! that the agent knows how much text fits, and two agents with different models do not make each other
 //! load again and again.
 
-use super::{Answer, App, Content, Failure, Form, Work, chat, folders, named, read};
+use super::{Answer, App, Content, Failure, Form, Work, chat, fit_own, folders, named, read};
 use crate::{
     agent::{self, Written},
     files, paths,
@@ -92,10 +92,11 @@ impl Seat {
     /// asked has `gone`.
     fn ask(&self, body: &Value, gone: &dyn Fn() -> bool) -> Result<Value, String> {
         let (line, silence, stop) = (&self.line, self.silence, &*self.stop);
+        let body = fit_own(body, &line.thinking);
         let (reply, answer) = oneshot::channel();
         let mut answer = Some(answer);
         let well = thread::scope(|s| {
-            let engine = s.spawn(move || chat(line, Form::Chat, body.clone(), reply, silence, stop));
+            let engine = s.spawn(move || chat(line, Form::Chat, body, reply, silence, stop));
             while !engine.is_finished() {
                 if gone() {
                     // The chat ends when nobody waits for its answer.
