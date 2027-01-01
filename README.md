@@ -18,9 +18,7 @@ Backbone looks at your computer and works out which AI models fit its memory: on
 
 One take in real time, on a laptop with 16 GB of RAM and no graphics card. The two models in it are the smallest ones, 1.3 GiB together. The larger computers in the table are simulated.
 
-Backbone 0.2.0 is early. It has run models on three real computers: that laptop, a volunteer's Linux computer with a GTX 1080 Ti, and a server at Kaggle with a Tesla T4. It has never run on an NVIDIA card newer than 2018, an AMD card or a real Mac, and [a report from one](#will-it-run-on-my-hardware) is the most useful thing you can send.
-
-This page describes the source code, which is ahead of the 0.2.0 packages. Muse Glimmer, the 30 questions of `backbone check` and its option `--model` are not in 0.2.0. For them, [build it from source](#build-it-from-source). [The changelog](CHANGELOG.md) lists the rest.
+Backbone 0.3.0 is early. It has run models on three real computers: that laptop, a volunteer's Linux computer with [a GTX 1080 Ti](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), and a server at Kaggle with a Tesla T4. It has never run on an NVIDIA card newer than 2018, an AMD card or a real Mac, and [a report from one](#will-it-run-on-my-hardware) is the most useful thing you can send.
 
 ## Quick start
 
@@ -29,8 +27,8 @@ No particular hardware is required. A smaller computer gets smaller models.
 Windows 11, in PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.2.0/backbone-0.2.0-windows-x64.zip
-tar -xf backbone-0.2.0-windows-x64.zip
+curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.0/backbone-0.3.0-windows-x64.zip
+tar -xf backbone-0.3.0-windows-x64.zip
 cd Backbone
 .\backbone.exe                  # shows what fits, downloads nothing
 .\backbone.exe start --small    # a first try: the two smallest models, 1.3 GiB
@@ -40,9 +38,9 @@ cd Backbone
 Linux on an Intel or AMD processor, from Ubuntu 22.04 or Debian 12 on. Making pictures needs Ubuntu 24.04 or Debian 13:
 
 ```sh
-curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.2.0/backbone-0.2.0-linux-x64.tar.gz
-tar -xzf backbone-0.2.0-linux-x64.tar.gz
-cd backbone-0.2.0
+curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.0/backbone-0.3.0-linux-x64.tar.gz
+tar -xzf backbone-0.3.0-linux-x64.tar.gz
+cd backbone-0.3.0
 ./backbone                  # shows what fits, downloads nothing
 ./backbone start --small    # a first try: the two smallest models, 1.3 GiB
 ./backbone start            # the recommended models, after it has asked
@@ -269,7 +267,7 @@ Two examples in plain Python, without any package to install, each with a check 
 | Intel GPU, Windows 11 | Vulkan | A current graphics driver | Works, on the laptop above |
 | Processor only | Processor | Nothing. On Linux, pictures need Ubuntu 24.04 or Debian 13 | Works on Windows 11, and on Linux under WSL |
 | NVIDIA RTX 3000 and newer | CUDA | Driver 529 on Windows, 526 on Linux, 570 for Blackwell | Never run |
-| NVIDIA GTX 900 to RTX 2000 | CUDA | Driver 552 on Windows, 571 on Linux | Worked once: GTX 1080 Ti on Linux, with the smallest text model. Worked on a Tesla T4 on Linux, with Qwen3.5 9B and Muse Glimmer 1.5 30B |
+| NVIDIA GTX 900 to RTX 2000 | CUDA | Driver 552 on Windows, 571 on Linux | Worked once: [GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with the smallest text model. Worked on a Tesla T4 on Linux, with Qwen3.5 9B and Muse Glimmer 1.5 30B |
 | AMD GPU | Vulkan | A current graphics driver | Never run |
 | Intel or AMD GPU on Linux | Vulkan | `libvulkan1` and `mesa-vulkan-drivers` | Never run |
 | Several graphics cards | As above | As above | Experimental, never run |
@@ -282,7 +280,7 @@ With an older NVIDIA driver, or with `BACKBONE_NO_CUDA=1`, Backbone uses Vulkan.
 
 `backbone check` tries everything once with the small models and writes a report. Nothing is sent. Read the report, then put it into a [hardware report](https://github.com/mandarwagh9/backbone/issues/new/choose).
 
-The runs that would change the most are two on one NVIDIA card with 12 or 16 GB, from the RTX 3000 series on. They need Backbone [built from source](#build-it-from-source), because 0.2.0 does not have them:
+The runs that would change the most are two on one NVIDIA card with 12 or 16 GB, from the RTX 3000 series on. They need Backbone 0.3.0:
 
 ```sh
 backbone check --model qwen3.5-9b:q6_k --output nine.txt
@@ -305,7 +303,7 @@ Measured on the laptop (Intel Core Ultra 5 125H, 16 GB of RAM, Intel Arc Graphic
 | Picture, 1024x1024, 4 steps | FLUX.2 klein 4B `q4_k_m` (recommended) | 175 to 214 seconds with loading | stopped after 280 seconds without a picture |
 | Picture, 512x512, 1 step | SDXS 512 `q8_0` | 2.0 to 2.5 seconds | 4.5 to 5.8 seconds |
 
-The owner of a GTX 1080 Ti measured it on 30 December 2026, with CUDA on Linux and llama.cpp b13815. Qwen3.5 0.8B `q4_k_m` wrote 265 tokens per second there and read 3,857 tokens in 0.6 seconds. The processor beside it, a Threadripper 1920X, wrote 46 to 49 tokens per second and drew the SDXS 512 picture in 5.1 to 5.3 seconds.
+The owner of a GTX 1080 Ti measured it on 30 December 2026, with CUDA on Linux and llama.cpp b13815. Qwen3.5 0.8B `q4_k_m` wrote 265 tokens per second there and read 3,857 tokens in 0.6 seconds. The processor beside it, a Threadripper 1920X, wrote 46 to 49 tokens per second and drew the SDXS 512 picture in 5.1 to 5.3 seconds. [The report](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230) has all of it.
 
 On 1 January 2027 two models ran on a Tesla T4 (16 GB, from 2018) at Kaggle, on Linux with CUDA and llama.cpp b13815. One run each, 30 questions from `backbone check`:
 

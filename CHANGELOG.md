@@ -4,6 +4,8 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
 ### Added
 
 - Models that think before every answer. When nobody asks for thoughts, they get the lowest level and at most 2,048 tokens for it, and never more than half of a limit that the request sets. The page and the terminal show the thoughts.
@@ -84,6 +86,7 @@ The first version.
 - In a large folder an agent searches first, and can miss something.
 - The programs are not signed.
 
-[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.1.0

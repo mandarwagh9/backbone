@@ -2,15 +2,13 @@
 
 The commands were run on Windows 11 (Core Ultra 5 125H, 16 GB of RAM), called the reference laptop below. `start`, `plan`, `doctor`, `run text`, `run image`, `tune` and `agent` were also run in Ubuntu 24.04 under WSL. Paths with forward slashes work in PowerShell, Git Bash and Linux shells.
 
-The guide describes the source code, which is ahead of the 0.2.0 packages. [The changelog](../CHANGELOG.md) lists under "Unreleased" what they do not have yet, for example Muse Glimmer and `backbone check --model`.
-
 ## Install a package
 
 A package holds the finished program, so you do not need Rust. Get the one for your system from the [releases page](https://github.com/mandarwagh9/backbone/releases), and [check it](#check-a-download) if you like.
 
-On Windows, unpack `backbone-0.2.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
+On Windows, unpack `backbone-0.3.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
 
-On Linux, unpack `backbone-0.2.0-linux-x64.tar.gz` and run this in its folder:
+On Linux, unpack `backbone-0.3.0-linux-x64.tar.gz` and run this in its folder:
 
 ```sh
 ./backbone start
@@ -47,13 +45,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 On Windows, compare the output of this with the line in `SHA256SUMS`:
 
 ```powershell
-(Get-FileHash backbone-0.2.0-windows-x64.zip).Hash.ToLower()
+(Get-FileHash backbone-0.3.0-windows-x64.zip).Hash.ToLower()
 ```
 
 That shows that the download is complete. Whether GitHub built it from the code in this repository is a second question, which [GitHub's command line](https://cli.github.com) answers:
 
 ```sh
-gh attestation verify backbone-0.2.0-linux-x64.tar.gz --repo mandarwagh9/backbone
+gh attestation verify backbone-0.3.0-linux-x64.tar.gz --repo mandarwagh9/backbone
 ```
 
 The files ending in `.cdx.json` list every library inside the program, in the CycloneDX format.
@@ -410,7 +408,7 @@ The chip and the memory in `doctor` should agree with "About This Mac". If somet
 
 ## Try it on an NVIDIA card
 
-Backbone has run on two NVIDIA cards so far. One is a GTX 1080 Ti on Linux, with driver 580 and the smallest text model, on 30 December 2026. The other is a Tesla T4 on Linux, also with driver 580, with Qwen3.5 9B and Muse Glimmer 1.5 30B, on 1 January 2027. Neither had a Vulkan driver, so the pictures were made on the processor. Everything else here follows from documentation. Backbone uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
+Backbone has run on two NVIDIA cards so far. One is [a GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with driver 580 and the smallest text model, on 30 December 2026. The other is a Tesla T4 on Linux, also with driver 580, with Qwen3.5 9B and Muse Glimmer 1.5 30B, on 1 January 2027. Neither had a Vulkan driver, so the pictures were made on the processor. Everything else here follows from documentation. Backbone uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
 
 | Card | Driver for text | Driver for pictures, on Windows only |
 |---|---|---|
