@@ -154,6 +154,11 @@ pub struct Variant {
     /// when somebody asks for it. `None` means that the larger file counts as the better one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_better_than: Option<String>,
+    /// Recommended only on a graphics card with memory of its own, because nobody has measured it
+    /// elsewhere. In shared memory and on the processor the next larger file counts as the smallest one.
+    /// Whoever has no other file of the model gets this one anywhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_memory_only: bool,
     /// The table for reading words, for a model without experts. The engine reads it from RAM one row at a
     /// time, also when the rest is on a graphics card. 0 when the same table is used for writing words.
     #[serde(default, skip_serializing_if = "is_zero")]

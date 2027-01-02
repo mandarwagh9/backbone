@@ -18,7 +18,7 @@ Backbone looks at your computer and works out which AI models fit its memory: on
 
 One take in real time, on a laptop with 16 GB of RAM and no graphics card. The two models in it are the smallest ones, 1.3 GiB together. The larger computers in the table are simulated.
 
-Backbone 0.3.0 is early. It has run models on three real computers: that laptop, a volunteer's Linux computer with [a GTX 1080 Ti](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), and a server at Kaggle with a Tesla T4. It has never run on an NVIDIA card newer than 2018, an AMD card or a real Mac, and [a report from one](#will-it-run-on-my-hardware) is the most useful thing you can send.
+Backbone 0.3.1 is early. It has run models on three real computers: that laptop, a volunteer's Linux computer with [a GTX 1080 Ti](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), and a server at Kaggle with a Tesla T4. It has never run on an NVIDIA card newer than 2018, an AMD card or a real Mac, and [a report from one](#will-it-run-on-my-hardware) is the most useful thing you can send.
 
 ## Quick start
 
@@ -27,8 +27,8 @@ No particular hardware is required. A smaller computer gets smaller models.
 Windows 11, in PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.0/backbone-0.3.0-windows-x64.zip
-tar -xf backbone-0.3.0-windows-x64.zip
+curl.exe -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.1/backbone-0.3.1-windows-x64.zip
+tar -xf backbone-0.3.1-windows-x64.zip
 cd Backbone
 .\backbone.exe                  # shows what fits, downloads nothing
 .\backbone.exe start --small    # a first try: the two smallest models, 1.3 GiB
@@ -38,9 +38,9 @@ cd Backbone
 Linux on an Intel or AMD processor, from Ubuntu 22.04 or Debian 12 on. Making pictures needs Ubuntu 24.04 or Debian 13:
 
 ```sh
-curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.0/backbone-0.3.0-linux-x64.tar.gz
-tar -xzf backbone-0.3.0-linux-x64.tar.gz
-cd backbone-0.3.0
+curl -LO https://github.com/mandarwagh9/backbone/releases/download/v0.3.1/backbone-0.3.1-linux-x64.tar.gz
+tar -xzf backbone-0.3.1-linux-x64.tar.gz
+cd backbone-0.3.1
 ./backbone                  # shows what fits, downloads nothing
 ./backbone start --small    # a first try: the two smallest models, 1.3 GiB
 ./backbone start            # the recommended models, after it has asked
@@ -63,7 +63,7 @@ The first row is the real laptop. All others are hardware profiles written by ha
 | No GPU, 64 GB of RAM | 57.6 GiB | Qwen4 35B A3B `q4_k_m`, 24.4 GiB | SDXS 512 `q8_0`, 1.0 GiB | together |
 | RTX 4060, 8 GB | 7.0 GiB | Qwen3.5 4B `q6_k`, 6.1 GiB | FLUX.2 klein 4B `q4_k_m`, 5.3 GiB | in turns |
 | RTX 3060, 12 GB | 11.0 GiB | Qwen3.5 9B `q6_k`, 10.5 GiB with 64k | Z-Image-Turbo `q4_k_m`, 8.1 GiB | in turns |
-| RTX 5060 Ti, 16 GB | 14.9 GiB | Qwen3.5 9B `q8_0`, 14.4 GiB with 128k | Z-Image-Turbo `q8_0`, 12.9 GiB | in turns |
+| RTX 5060 Ti, 16 GB | 14.9 GiB | Qwen4 35B A3B `iq2_xxs`, 14.0 GiB with 64k | Z-Image-Turbo `q8_0`, 12.9 GiB | in turns |
 | RTX 4090, 24 GB | 23.0 GiB | Qwen4 35B A3B `iq4_xs`, 21.9 GiB with 64k | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
 | RTX 5090, 32 GB | 30.8 GiB | Qwen4 35B A3B `q4_k_m`, 26.4 GiB with 128k | Z-Image-Turbo `bf16`, 21.1 GiB | in turns |
 | 2 x RTX 3090, 48 GB | 43.7 GiB | Qwen4 35B A3B `q4_k_m`, 26.4 GiB with 128k | Z-Image-Turbo `q4_k_m`, 8.1 GiB | together |
@@ -267,7 +267,7 @@ Two examples in plain Python, without any package to install, each with a check 
 | Intel GPU, Windows 11 | Vulkan | A current graphics driver | Works, on the laptop above |
 | Processor only | Processor | Nothing. On Linux, pictures need Ubuntu 24.04 or Debian 13 | Works on Windows 11, and on Linux under WSL |
 | NVIDIA RTX 3000 and newer | CUDA | Driver 529 on Windows, 526 on Linux, 570 for Blackwell | Never run |
-| NVIDIA GTX 900 to RTX 2000 | CUDA | Driver 552 on Windows, 571 on Linux | Worked once: [GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with the smallest text model. Worked on a Tesla T4 on Linux, with Qwen3.5 9B and Muse Glimmer 1.5 30B |
+| NVIDIA GTX 900 to RTX 2000 | CUDA | Driver 552 on Windows, 571 on Linux | Worked once: [GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with the smallest text model. Worked on a Tesla T4 on Linux, with Qwen3.5 9B, Qwen4 35B A3B and Muse Glimmer 1.5 30B |
 | AMD GPU | Vulkan | A current graphics driver | Never run |
 | Intel or AMD GPU on Linux | Vulkan | `libvulkan1` and `mesa-vulkan-drivers` | Never run |
 | Several graphics cards | As above | As above | Experimental, never run |
@@ -280,14 +280,14 @@ With an older NVIDIA driver, or with `BACKBONE_NO_CUDA=1`, Backbone uses Vulkan.
 
 `backbone check` tries everything once with the small models and writes a report. Nothing is sent. Read the report, then put it into a [hardware report](https://github.com/mandarwagh9/backbone/issues/new/choose).
 
-The runs that would change the most are two on one NVIDIA card with 12 or 16 GB, from the RTX 3000 series on. They need Backbone 0.3.0:
+The runs that would change the most are two on one NVIDIA card with 12 or 16 GB, from the RTX 3000 series on. With 12 GB:
 
 ```sh
-backbone check --model qwen3.5-9b:q6_k --output nine.txt
+backbone check --model qwen3.5-9b:q6_k --output recommended.txt
 backbone check --also-possible --output muse.txt
 ```
 
-They ask Qwen3.5 9B and Muse Glimmer 1.5 30B the same 30 questions, after downloads of 8 and 10 to 14 GiB. If Muse Glimmer answers more of them, writes at least 20 tokens per second and stays within the planned memory, it becomes the recommendation for such cards. On a [Tesla T4](#speed) it had more right and stayed within the memory, but wrote 7.8 tokens per second. That card is from 2018.
+With 16 GB the first one is `--model qwen4-35b-a3b:iq2_xxs`, a download of 23 GiB. Both runs ask the same 30 questions. If Muse Glimmer answers more of them than the recommended model, writes at least 20 tokens per second and stays within the planned memory, it becomes the recommendation for such cards. On a [Tesla T4](#speed) it had the most right and stayed within the memory, but wrote 7.8 tokens per second. That card is from 2018.
 
 With 8 GB, and 32 GB of RAM, `--also-possible` tries Qwen4 35B A3B with a part of it in RAM, after a download of about 34 GiB. [Issue 1](https://github.com/mandarwagh9/backbone/issues/1) is about that.
 
@@ -305,12 +305,16 @@ Measured on the laptop (Intel Core Ultra 5 125H, 16 GB of RAM, Intel Arc Graphic
 
 The owner of a GTX 1080 Ti measured it on 30 December 2026, with CUDA on Linux and llama.cpp b13815. Qwen3.5 0.8B `q4_k_m` wrote 265 tokens per second there and read 3,857 tokens in 0.6 seconds. The processor beside it, a Threadripper 1920X, wrote 46 to 49 tokens per second and drew the SDXS 512 picture in 5.1 to 5.3 seconds. [The report](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230) has all of it.
 
-On 1 January 2027 two models ran on a Tesla T4 (16 GB, from 2018) at Kaggle, on Linux with CUDA and llama.cpp b13815. One run each, 30 questions from `backbone check`:
+On 1 and 2 January 2027 three models, one of them in two sizes, ran on a Tesla T4 (16 GB, from 2018) at Kaggle, on Linux with CUDA and llama.cpp b13815. One run each, 30 questions from `backbone check`:
 
 | Model | Right answers | Tokens per second | Memory on the card |
 |---|---|---|---|
-| Qwen3.5 9B `q8_0` (recommended) | 27 of 30 | 20 | 11.3 GiB, planned 12.2 |
+| Qwen4 35B A3B `iq2_xxs` (recommended) | 29 of 30 | 43 | 12.6 GiB, planned 13.3 |
+| Qwen4 35B A3B `iq4_xs`, part of it in RAM | 29 of 30 | 20 | 12.9 GiB, planned 13.5 |
+| Qwen3.5 9B `q8_0` | 27 of 30 | 20 | 11.3 GiB, planned 12.2 |
 | Muse Glimmer 1.5 30B `iq3_s` (also possible) | 30 of 30 | 7.8 | 13.1 GiB, planned 13.4 |
+
+Two or three answers more or less say little about quality. The speeds are far enough apart to count. No card newer than that has run any of them with Backbone yet. The 2-bit Qwen4 also found one sentence in the middle of a text of 30,000 tokens. It read that text in 45 seconds and took 12.7 GiB.
 
 `backbone tune` measures a text model on your computer with several settings and keeps a change only if it saves at least 5% twice. On this laptop nothing beat llama.cpp's defaults.
 
@@ -320,7 +324,7 @@ On 1 January 2027 two models ran on a Tesla T4 (16 GB, from 2018) at Kaggle, on 
 |---|---|
 | Program | One file of 15 MB, written in Rust. It needs no Python, Docker or administrator rights |
 | Engines | Official builds of [llama.cpp](https://github.com/ggml-org/llama.cpp) b13815 and [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) master-1282, run as separate processes. If one crashes, Backbone goes on |
-| Models | [11 models in 30 sizes](catalog/README.md#the-models), from 0.6 to 273 GiB: Qwen, Muse Glimmer, GLM, FLUX.2 klein, Z-Image-Turbo and SDXS. All their licences allow commercial use |
+| Models | [11 models in 31 sizes](catalog/README.md#the-models), from 0.6 to 273 GiB: Qwen, Muse Glimmer, GLM, FLUX.2 klein, Z-Image-Turbo and SDXS. All their licences allow commercial use |
 | Files | GGUF and safetensors only, pinned to a commit and checked by SHA-256 |
 | Check | After a model has loaded for the first time, it has to answer a small question. If the answer is noise, Backbone tries another engine, then the processor, then another model |
 | Memory | One model at a time. It loads with the first request that needs it and leaves after 10 minutes without one |

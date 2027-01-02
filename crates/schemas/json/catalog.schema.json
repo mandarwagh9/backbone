@@ -465,6 +465,10 @@
             "null"
           ]
         },
+        "own_memory_only": {
+          "description": "Recommended only on a graphics card with memory of its own, because nobody has measured it\nelsewhere. In shared memory and on the processor the next larger file counts as the smallest one.\nWhoever has no other file of the model gets this one anywhere.",
+          "type": "boolean"
+        },
         "parts": {
           "description": "Only for mixture-of-experts models. For the others, every byte of the weights is in memory\nand is read for each token.",
           "anyOf": [

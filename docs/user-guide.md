@@ -6,9 +6,9 @@ The commands were run on Windows 11 (Core Ultra 5 125H, 16 GB of RAM), called th
 
 A package holds the finished program, so you do not need Rust. Get the one for your system from the [releases page](https://github.com/mandarwagh9/backbone/releases), and [check it](#check-a-download) if you like.
 
-On Windows, unpack `backbone-0.3.0-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
+On Windows, unpack `backbone-0.3.1-windows-x64.zip` and double-click `backbone`. Windows may warn about it, because the program is not signed. Enter adds Backbone to the Start menu and starts it, and `r` only starts it. Keep its window open while you use it. To remove Backbone, open Settings, Apps, Installed apps.
 
-On Linux, unpack `backbone-0.3.0-linux-x64.tar.gz` and run this in its folder:
+On Linux, unpack `backbone-0.3.1-linux-x64.tar.gz` and run this in its folder:
 
 ```sh
 ./backbone start
@@ -45,13 +45,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 On Windows, compare the output of this with the line in `SHA256SUMS`:
 
 ```powershell
-(Get-FileHash backbone-0.3.0-windows-x64.zip).Hash.ToLower()
+(Get-FileHash backbone-0.3.1-windows-x64.zip).Hash.ToLower()
 ```
 
 That shows that the download is complete. Whether GitHub built it from the code in this repository is a second question, which [GitHub's command line](https://cli.github.com) answers:
 
 ```sh
-gh attestation verify backbone-0.3.0-linux-x64.tar.gz --repo mandarwagh9/backbone
+gh attestation verify backbone-0.3.1-linux-x64.tar.gz --repo mandarwagh9/backbone
 ```
 
 The files ending in `.cdx.json` list every library inside the program, in the CycloneDX format.
@@ -221,6 +221,8 @@ backbone tune qwen3.5-0.8b
 This compares the GPU, the CPU and several thread counts, and keeps the fastest for that model. It took 75 to 85 seconds for the smallest model and takes longer for larger ones. Close other programs first. A setting is changed only if it saves at least 5% of the time twice.
 
 On the reference laptop nothing beat the default settings.
+
+For a mixture-of-experts model that is too large for the card, `tune` compares other settings: how many layers keep their experts in RAM, and the engine's cache for experts. The cache keeps all experts in RAM and those in use on the card. On a Tesla T4 it gave Qwen4 35B A3B `iq4_xs` 34 tokens per second, and the best fixed split 23.5 (2 January 2027). `tune` compares speed only. In one test on the same card, the model with the cache did not find a word in a text of 30,000 tokens. Whether the cache or the 4-bit file is the reason is not known yet, so Backbone does not use the cache without `tune`. To undo what `tune` has saved, delete `tuning.json` in Backbone's folder.
 
 A result belongs to the place where the model ran. If the GPU was busy and the model ran on the CPU, tune again when the GPU is free.
 
@@ -408,7 +410,7 @@ The chip and the memory in `doctor` should agree with "About This Mac". If somet
 
 ## Try it on an NVIDIA card
 
-Backbone has run on two NVIDIA cards so far. One is [a GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with driver 580 and the smallest text model, on 30 December 2026. The other is a Tesla T4 on Linux, also with driver 580, with Qwen3.5 9B and Muse Glimmer 1.5 30B, on 1 January 2027. Neither had a Vulkan driver, so the pictures were made on the processor. Everything else here follows from documentation. Backbone uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
+Backbone has run on two NVIDIA cards so far. One is [a GTX 1080 Ti on Linux](https://github.com/randomchaos7800-hub/inference-research/tree/master/pascal-p40-1080ti/backbone-check-20261230), with driver 580 and the smallest text model, on 30 December 2026. The other is a Tesla T4 on Linux, also with driver 580, with Qwen3.5 9B, Qwen4 35B A3B and Muse Glimmer 1.5 30B, on 1 and 2 January 2027. Neither had a Vulkan driver, so the pictures were made on the processor. Everything else here follows from documentation. Backbone uses NVIDIA's CUDA when the card and its driver fit, and Vulkan otherwise:
 
 | Card | Driver for text | Driver for pictures, on Windows only |
 |---|---|---|
@@ -419,7 +421,7 @@ Backbone has run on two NVIDIA cards so far. One is [a GTX 1080 Ti on Linux](htt
 
 CUDA on Linux also needs glibc 2.38, as in Ubuntu 24.04 and Debian 13. On an older system Backbone uses Vulkan.
 
-The first answer on an RTX 2000, T4, GTX 1000 or older card takes long, because the engine then prepares its code for the card. On the T4 it was 49 seconds after loading with the 9B, and 169 seconds with Muse Glimmer. After that it starts to answer a short question in less than a second.
+The first answer on an RTX 2000, T4, GTX 1000 or older card takes long, because the engine then prepares its code for the card. On the T4 it was 49 seconds after loading with the 9B, 115 seconds with the 2-bit file of Qwen4 35B A3B, and 169 seconds with Muse Glimmer. After that it starts to answer a short question in less than a second.
 
 On Linux, pictures need Vulkan, because the engine for them has no CUDA build there. Drivers for servers without a screen often leave Vulkan out. Text then runs on the card and pictures on the processor.
 

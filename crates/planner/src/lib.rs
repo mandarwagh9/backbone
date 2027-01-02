@@ -99,6 +99,8 @@ enum Rejection {
     Speed(f64),
     Disk,
     CpuTooSlow,
+    /// Not recommended in this kind of memory. It is passed over without a word.
+    Elsewhere,
 }
 
 /// Somewhere the image model could run.
@@ -417,12 +419,15 @@ fn check_language<'a>(
     disk: u64,
     options: &Options,
 ) -> Result<Choice<'a>, Rejection> {
+    if !suits(m, v, pool) {
+        return Err(Rejection::Elsewhere);
+    }
     let context = options.context.unwrap_or(WANTED_CONTEXT);
     if let Some(most) = most_context(m).filter(|most| *most < context) {
         return Err(Rejection::Context(most));
     }
     let bytes = pool.need(m, v, context);
-    let is_upgrade = m.variants.first() != Some(v) && options.context.is_none();
+    let is_upgrade = smallest_file(m, pool) != Some(v) && options.context.is_none();
     let must_fit = if is_upgrade { pool.need(m, v, CONTEXT_FOR_UPGRADE) } else { bytes };
     if must_fit > pool.total() {
         return Err(Rejection::Memory(must_fit));
@@ -441,6 +446,16 @@ fn check_language<'a>(
         }
     }
     Ok(Choice { model: m, variant: v, bytes, context: Some(context) })
+}
+
+/// Whether a file may be recommended in this memory. One that was only measured on graphics cards gives
+/// way to the other files of its model elsewhere, when there are any.
+fn suits(m: &Model, v: &Variant, pool: &Pool) -> bool {
+    pool.fast || !v.own_memory_only || m.variants.iter().all(|o| o.own_memory_only)
+}
+
+fn smallest_file<'a>(m: &'a Model, pool: &Pool) -> Option<&'a Variant> {
+    m.variants.iter().find(|v| suits(m, v, pool))
 }
 
 fn most_context(m: &Model) -> Option<u32> {
@@ -583,7 +598,7 @@ fn offer<'a>(
     // else.
     let patient = Options { any_share: true, ..options.clone() };
     pools.iter().filter(|p| !p.fast).find_map(|p| {
-        let smallest = language.iter().filter(|(m, v)| better(m) && m.variants.first() == Some(*v));
+        let smallest = language.iter().filter(|(m, v)| better(m) && smallest_file(m, p) == Some(*v));
         let best = smallest
             .filter_map(|(m, v)| check_language(m, v, p, disk, &patient).ok())
             .max_by_key(Choice::score)?;
@@ -653,8 +668,12 @@ fn runner_up<'a>(
     chosen: &Choice,
     check: impl Fn(&'a Model, &'a Variant) -> Result<Choice<'a>, Rejection>,
 ) -> Option<RunnerUp> {
-    let (m, v) = all.iter().filter(|(m, v)| score(m, v) > chosen.score()).min_by_key(|(m, v)| score(m, v))?;
-    let why_not = match check(m, v) {
+    let better = all.iter().filter(|(m, v)| score(m, v) > chosen.score());
+    let (m, v, result) = better
+        .map(|(m, v)| (m, v, check(m, v)))
+        .filter(|(.., result)| !matches!(result, Err(Rejection::Elsewhere)))
+        .min_by_key(|(m, v, _)| score(m, v))?;
+    let why_not = match result {
         Err(Rejection::Context(most)) => format!("cannot hold more than {most} tokens of text"),
         Err(Rejection::Memory(need)) => format!("needs about {}", gib_up(need)),
         Err(Rejection::Share(need)) => format!("needs about {}, more than half of the RAM", gib_up(need)),
@@ -663,6 +682,7 @@ fn runner_up<'a>(
         }
         Err(Rejection::Disk) => "does not fit on the drive".into(),
         Err(Rejection::CpuTooSlow) => "would take too long without a GPU".into(),
+        Err(Rejection::Elsewhere) => unreachable!("filtered out above"),
         Ok(_) => "would not leave room for the other model".into(),
     };
     Some(RunnerUp { model_id: m.id.clone(), variant_id: v.id.clone(), why_not })

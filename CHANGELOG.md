@@ -4,6 +4,12 @@ All notable changes are listed here. The form follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.3.1] - 2027-01-02
+
+### Added
+
+- A 2-bit file of Qwen4 35B A3B (`iq2_xxs`, 22.6 GiB to download, 13.3 GiB on the card with 32k tokens). It is the new recommendation for graphics cards with 16 GB, in place of Qwen3.5 9B. This rests on one run on one card: on a Tesla T4 it had 29 of the 30 questions of `backbone check` right at 43 tokens per second, and Qwen3.5 9B had 27 right at 20. It also found one sentence in the middle of a text of 30,000 tokens. No RTX card has run it with Backbone yet. In shared memory and on the processor nothing changes.
+
 ## [0.3.0] - 2027-01-02
 
 ### Added
@@ -86,7 +92,8 @@ The first version.
 - In a large folder an agent searches first, and can miss something.
 - The programs are not signed.
 
-[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mandarwagh9/backbone/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mandarwagh9/backbone/releases/tag/v0.3.1
 [0.3.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mandarwagh9/backbone/releases/tag/v0.1.0

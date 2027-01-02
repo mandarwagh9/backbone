@@ -1,11 +1,12 @@
 budget    14.93 GiB: 14.9 GiB on the graphics card, after a safety margin
-loaded    TakeTurns, 20.76 GiB to download
-text      qwen3.5-9b q8_0 on gpu0, 14.40 GiB, context 131072, experimental
-          passed over qwen3.8-27b q4_k_m: needs about 17.9 GiB
-vision    qwen3.5-9b q8_0 on gpu0, 14.40 GiB, context 131072, experimental
+loaded    TakeTurns, 33.65 GiB to download
+text      qwen4-35b-a3b iq2_xxs on gpu0, 14.04 GiB, context 65536, experimental
+          passed over qwen4-35b-a3b iq3_xxs: needs about 18.3 GiB
+vision    qwen4-35b-a3b iq2_xxs on gpu0, 14.04 GiB, context 65536, experimental
 image     z-image-turbo q8_0 on gpu0, 12.89 GiB, experimental
           passed over z-image-turbo bf16: needs about 21.2 GiB
 offer     muse-glimmer-1.5-30b iq3_s on gpu, 13.40 GiB, context 32768
 note      The language and image models take turns in memory, so switching between them means waiting for a reload.
 note      Backbone has run on two NVIDIA cards so far, a GTX 1080 Ti and a Tesla T4. A model may fail to load, or be slower than it should.
+note      Qwen4 35B A3B reads a table of 10.7 GiB from the drive while it writes, so its files belong on an SSD.
 note      Not yet test-loaded by Backbone's makers: Z-Image-Turbo (q8_0).

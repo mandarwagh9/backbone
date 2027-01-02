@@ -380,6 +380,23 @@
       "review_by": "2027-03-22",
       "variants": [
         {
+          "id": "iq2_xxs",
+          "load_tested": "2027-01-02, Tesla T4, llama.cpp b13815-cuda12, 29 of the 30 questions of backbone check right at 43 tokens per second",
+          "own_memory_only": true,
+          "files": [
+            {
+              "role": "weights",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-*-of-*.gguf"
+            },
+            {
+              "role": "vision_projector",
+              "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+              "path": "mmproj-F16.gguf"
+            }
+          ]
+        },
+        {
           "id": "iq3_xxs",
           "files": [
             {

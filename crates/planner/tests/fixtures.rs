@@ -450,3 +450,35 @@ fn on_shared_memory_such_a_model_is_only_recommended_up_to_half() {
         assert!(plan.notes.iter().any(|n| n.contains("belong on an SSD")), "{name}");
     }
 }
+
+/// The 2-bit file was measured on a graphics card. Elsewhere it must not take the place of a model that
+/// counts as less good, such as Qwen3.8 27B on a Mac with 32 GB.
+#[test]
+fn a_file_for_cards_is_recommended_on_cards_only() {
+    const FILE: (&str, &str) = ("qwen4-35b-a3b", "iq2_xxs");
+    let whole = catalog();
+    assert!(whole.model(FILE.0).unwrap().variant(FILE.1).unwrap().own_memory_only);
+    let (mut on_cards, mut alone) = (0, 0);
+    for (name, profile) in profiles() {
+        let named = |p: &Pick| p.model_id == FILE.0 && p.variant_id == FILE.1;
+        let has_card = profile.devices.iter().any(|d| !d.memory.shared_with_ram);
+        for context in [None, Some(8_192), Some(65_536)] {
+            let options = Options { context, ..Default::default() };
+            let plan = plan(&profile, &whole, &options);
+            let picks = plan.picks.iter().chain(&plan.offer);
+            let over = plan.picks.iter().filter_map(|p| p.runner_up.as_ref());
+            let is_over = over.clone().any(|r| r.model_id == FILE.0 && r.variant_id == FILE.1);
+            let count = picks.clone().filter(|p| named(p)).count();
+            on_cards += count;
+            assert!(has_card || (count == 0 && !is_over), "{name}, {context:?}");
+        }
+        // Whoever downloaded only this one can use it anywhere with the memory for it.
+        let mut only = whole.clone();
+        only.models.retain(|m| m.id == FILE.0 || m.abilities.contains(&Ability::Image));
+        only.models.iter_mut().filter(|m| m.id == FILE.0).for_each(|m| m.variants.retain(|v| v.id == FILE.1));
+        let plan = plan(&profile, &only, &Options { any_share: true, ..Default::default() });
+        let found = plan.picks.iter().chain(&plan.offer).any(|p| p.fits && named(p));
+        alone += u32::from(found && !has_card);
+    }
+    assert!(on_cards > 0 && alone > 2, "{on_cards} on cards, {alone} alone elsewhere");
+}

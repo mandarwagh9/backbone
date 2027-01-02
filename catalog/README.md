@@ -15,7 +15,7 @@ The models Backbone may recommend.
 | Qwen3.5 4B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 3.2 to 4.8 GiB | Apache-2.0 |
 | Qwen3.5 9B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 6.2 to 9.7 GiB | Apache-2.0 |
 | Qwen3.8 27B | Text, reading pictures | `q4_k_m` `q6_k` `q8_0` | 16.3 to 27.9 GiB | Apache-2.0 |
-| Qwen4 35B A3B | Text, reading pictures | `iq3_xxs` `iq4_xs` `q4_k_m` `q6_k` `q8_0` | 27.6 to 56.7 GiB, of which 10.7 to 20.3 GiB stay on the drive | Apache-2.0 |
+| Qwen4 35B A3B | Text, reading pictures | `iq2_xxs` `iq3_xxs` `iq4_xs` `q4_k_m` `q6_k` `q8_0` | 22.6 to 56.7 GiB, of which 10.7 to 20.3 GiB stay on the drive | Apache-2.0 |
 | Muse Glimmer 1.5 30B, [on trial](#models-on-trial) | Text, reading pictures | `ora-2.5bpw` `iq3_s` `q5_k_m` | 9.8 to 19.4 GiB | Apache-2.0, and Meta's [usage policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md) |
 | GLM-5.3-Flash | Text, reading pictures | `q4_k_xl` `q6_k_xl` | 187 to 273 GiB | MIT |
 | SDXS 512 | Making pictures | `q8_0` | 0.6 GiB | OpenRAIL++ |
